@@ -212,6 +212,21 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.equal(rerun.right.decision_after, "proceed");
   assert.equal(rerun.right.mover, null);
   assert.match(rerun.right.trace_sha256, /^sha256:[0-9a-f]{64}$/);
+
+  // The fresh rerun Zambo posted after #170 is committed as a file too.
+  // Generated with the comparator at merge 26874728, it stays DIVERGENT:
+  // decision_after is the only DIFF row and his side still records no mover.
+  const freshRerun = JSON.parse(readFileSync(join(evidence, "comparison-zamback-rerun-26874728.json"), "utf8"));
+  assert.equal(freshRerun.spec, "CG-HANDOVER-TRACE-COMPARE/1");
+  assert.equal(freshRerun.left.trace_digest, ourTrace.trace_digest);
+  assert.equal(freshRerun.right.origin, "https://gist.github.com/zambodotdev/a4649b30c9aad8d74b030891907a082f");
+  assert.equal(freshRerun.right.trace_sha256, "sha256:e033e856c0e8492695808bc948c59aafe8be34ab26b415d621408a9b338f2720");
+  assert.equal(freshRerun.verdict, "DIVERGENT");
+  assert.equal(freshRerun.basis, "mover provenance only; reason wording never decides the label");
+  assert.deepEqual(freshRerun.rows.filter((r) => r.status === "DIFF").map((r) => r.field), ["decision_after"]);
+  assert.deepEqual(freshRerun.rows.filter((r) => r.status !== "MATCH").map((r) => r.field), ["decision_after", "reason", "mover"]);
+  assert.equal(freshRerun.right.decision_after, "proceed");
+  assert.equal(freshRerun.right.mover, null);
 });
 
 test("POLICY_DIVERGENT is decided by mover provenance, never by reason wording", () => {
