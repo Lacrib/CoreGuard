@@ -212,6 +212,36 @@ These 10 tools extend CoreGuard into x402/machine/delegation evidence flows. **B
 | `coreguard_verify_task_completion` | Verify completion evidence against task; evidence acceptance != physical proof. |
 | `coreguard_verify_delegation_chain` | Verify delegation chain structure/continuity; signatures not cryptographically verified without trust roots. |
 
+#### Convert a facilitator response into evidence, then check the chain side
+
+`settlementEvidenceFromFacilitator` maps a facilitator payload onto the evidence
+fields and always answers `UNVERIFIED`: the success flag is a hint, not proof.
+The chain side of the check lives beside it and is pure, so it runs without RPC:
+
+- `decodeErc20TransferLogs` reads the receipt's ERC-20 `Transfer` logs and
+  returns payer, payTo and amount. Token identity is the **contract address** in
+  the log (never the symbol), and `tx.from` is ignored because contract wallets
+  and routers move tokens from a different address.
+- `verifyEvmSettlementReceipt` requires a caller-supplied `chainId` (never
+  inferred from the facilitator's response shape), a successful receipt, the
+  challenge's token contract and a `Transfer` paying the challenge's exact
+  `payTo`/amount. A near-miss token address, a different payTo, a wrong chain or
+  a mismatched amount each produce a named issue.
+- `assessLogScanCoverage` refuses to read an empty `eth_getLogs` result as "no
+  settlement" unless a control query over recent blocks returns matches; a
+  provider whose control is also empty is reported as `FALSE_CLEAN`.
+
+```text
+settlementEvidenceFromFacilitator({ payload })        -> UNVERIFIED evidence
+verifyEvmSettlementReceipt({ challenge, receipt,
+  chainId, tokenAddress })                            -> VERIFIED | UNVERIFIED + issues
+assessLogScanCoverage({ provider, controlQuery })     -> USABLE | FALSE_CLEAN | UNKNOWN
+```
+
+The same boundary as the tools above applies: this checks caller-supplied
+receipt bytes and logs, it does not call an RPC, and `VERIFIED` means the
+supplied evidence matches the challenge — not that the chain was consulted.
+
 ### Wave 2 — CGCP/1 Mapping + Trusted Signatures
 
 6 MCP tools map the missing/partial proposed contracts to the self-hosted CGCP/1 control plane (file-backed, single host, hash-chained audit). Additionally, `coreguard_verify_telemetry` and `coreguard_verify_delegation_chain` now perform real Ed25519 signature verification when an optional `trust` object with public keys/keyring is supplied. Verification covers signature validity over the supplied payload; it does not prove device identity, key custody, or physical-world truth.

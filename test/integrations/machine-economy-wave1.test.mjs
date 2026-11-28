@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import {
   parseX402Challenge, authorizeX402Payment, verifyX402Settlement, reconcilePayment,
+  settlementEvidenceFromFacilitator, decodeErc20TransferLogs, verifyEvmSettlementReceipt, assessLogScanCoverage,
   meterAgentUsage, registerMachine, createMachineTask, verifyTelemetry, verifyTaskCompletion, verifyDelegationChain,
   MACHINE_ECONOMY_VERSION,
 } from "../../packages/agent-commerce/machine-economy.mjs";
@@ -39,12 +40,44 @@ test("verifyX402Settlement fail-closed without confirmed status/proof", () => {
   const r = verifyX402Settlement({ challenge, settlement: { network: "base", asset: "USDC", amount: "100", payTo: "0xabc", status: "pending" } });
   assert.equal(r.verdict, "UNVERIFIED");
   assert.ok(r.issues.includes("MISSING_SETTLEMENT_PROOF_REF"));
+
+  // A facilitator's success flag is a claim, never evidence.
+  const claimed = settlementEvidenceFromFacilitator({ payload: { network: "base", asset: "USDC", amount: "100", payTo: "0xabc", txRef: "0x1", status: "success", success: true } });
+  assert.equal(claimed.verdict, "UNVERIFIED");
+  assert.equal(claimed.evidence.source, "facilitator_claim");
+
+  // An empty log scan on a provider whose control query is also empty is a false clean.
+  assert.equal(assessLogScanCoverage({ provider: "base-rpc", controlQuery: { blocks: 50, matches: 0 } }).verdict, "FALSE_CLEAN");
+  assert.equal(assessLogScanCoverage({ provider: "base-rpc", controlQuery: { blocks: 50, matches: 2 } }).verdict, "USABLE");
+  assert.equal(assessLogScanCoverage({}).verdict, "UNKNOWN");
 });
 
 test("verifyX402Settlement verifies matching confirmed evidence", () => {
   const challenge = { accepts: [{ network: "base", asset: "USDC", amount: "100", payTo: "0xabc" }] };
   const r = verifyX402Settlement({ challenge, settlement: { network: "base", asset: "USDC", amount: "100", payTo: "0xabc", txRef: "0x1", status: "confirmed" } });
   assert.equal(r.verdict, "VERIFIED");
+
+  // Chain evidence decoded from an ERC-20 Transfer log, not tx.from and not the symbol.
+  const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const payTo = "0x00000000000000000000000000000000000000Ab";
+  const from = "0x00000000000000000000000000000000000000Cd";
+  const transfer = (to, value) => ({
+    address: token,
+    topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", `0x${from.padStart(66, "0").slice(2)}`, `0x${to.slice(2).padStart(64, "0")}`],
+    data: `0x${BigInt(value).toString(16).padStart(64, "0")}`,
+  });
+  const evmChallenge = { accepts: [{ network: "base", chainId: 8453, asset: "USDC", assetAddress: token, amount: "1000000", payTo }] };
+  const receipt = { status: 1, transactionHash: `0x${"ab".repeat(32)}`, logs: [transfer(payTo, 1000000)] };
+  const evm = verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 8453, tokenAddress: token });
+  assert.equal(evm.verdict, "VERIFIED");
+  assert.equal(evm.payer, from.toLowerCase());
+  assert.equal(evm.amountBaseUnits, "1000000");
+
+  // A near-miss token address and a swapped payTo both fail closed.
+  const fakeToken = token.slice(0, -2) + "00";
+  assert.ok(decodeErc20TransferLogs({ receipt, expected: { tokenAddress: fakeToken, to: payTo, amount: "1000000" } }).issues.includes("NO_TRANSFER_TO_PAY_TO"));
+  assert.ok(verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 1, tokenAddress: token }).issues.includes("CHAIN_MISMATCH"));
+  assert.ok(verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt: { ...receipt, logs: [transfer("0x00000000000000000000000000000000000000Ef", 1000000)] }, chainId: 8453, tokenAddress: token }).issues.includes("NO_TRANSFER_TO_PAY_TO"));
 });
 
 test("reconcilePayment detects missing pieces", () => {

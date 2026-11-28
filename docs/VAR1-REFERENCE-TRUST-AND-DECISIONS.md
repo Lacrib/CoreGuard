@@ -152,6 +152,34 @@ offline against one pin, spends the approval once across processes, and prints
 the rows where the verifier refuses. Exit 0 only if every row lands where the
 report says it should.
 
+## Verifier stack pinning — annex input
+
+A signature check is a fact about one verifier path, not a property of the bytes
+alone: independent implementations can disagree on the same signature (edge-case
+encoding, small-subgroup handling, curve validation). A receipt profile that
+wants third-party disputes to be replayable should therefore be able to say
+*which path* produced the verdict. The shape below is the input we would give an
+annex; it is additive and opt-in, and a receipt that omits it stays verifiable.
+
+- `verification.stack` SHOULD name the algorithm, the canonicalization rule and
+the verifier implementation **with its version** (`{name, version}`), because a
+name without a version does not identify a path.
+- `verification.corpus` MAY carry the identifier and SHA-256 of the fixed-vector
+corpus the verifier was checked against, so a third party can replay the same
+path instead of trusting a prose claim.
+- A profile MUST state the vocabulary for a check: `PASS`, `FAIL`,
+  `DIVERGENT` (two pinned paths disagree on the same bytes), `NOT_CHECKED`
+  (no path pinned or no corpus available). `DIVERGENT` is a finding about the
+  ecosystem, not a named failure of either party.
+- Pinning MUST NOT be read as semantic validity: a signed, verified receipt says
+  the approval→execution binding is intact under that path, not that the order
+  was lawful, correctly priced or honestly executed. `VERIFIED ≠ SAFE`.
+
+That is the whole annex surface we would argue for. A corpus contribution is
+useful only if it keeps the same discipline: fixed bytes, manifest-locked,
+replayable with one command, negatives included, and a version pin, so a
+divergence is reproducible rather than anecdotal.
+
 ## Boundary
 
 No network in the modules except through injected functions. No private key in
