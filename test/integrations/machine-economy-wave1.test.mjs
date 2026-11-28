@@ -139,6 +139,39 @@ test("MCP exposes 119 tools and Wave 1 tool call works", async (t) => {
   assert.equal(list.result.tools.length, 119);
   const call = await req(3, "tools/call", { name: "coreguard_parse_x402_challenge", arguments: { challenge: { accepts: [{ network: "base", asset: "USDC", amount: "1", payTo: "0xabc" }] } } });
   assert.equal(call.result.structuredContent.verdict, "PARSED");
+
+  // The MCP verification tool must carry the new chain-side checks, not only
+  // the pre-existing evidence comparison.
+  const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const payTo = "0x00000000000000000000000000000000000000Ab";
+  const from = "0x00000000000000000000000000000000000000Cd";
+  const word = (addr) => addr.slice(2).padStart(64, "0");
+  const receipt = {
+    status: 1,
+    transactionHash: `0x${"cd".repeat(32)}`,
+    logs: [{ address: token, topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", `0x${word(from)}`, `0x${word(payTo)}`], data: `0x${(1000000n).toString(16).padStart(64, "0")}` }],
+  };
+  const verifyArgs = {
+    challenge: { accepts: [{ network: "base", chainId: 8453, asset: "USDC", assetAddress: token, amount: "1000000", payTo }] },
+    settlement: { network: "base", asset: "USDC", amount: "1000000", payTo, txRef: receipt.transactionHash, status: "confirmed" },
+    receipt, chainId: 8453, tokenAddress: token,
+    logScanControl: { blocks: 50, matches: 2 }, logScanProvider: "test-rpc",
+  };
+  const wired = await req(4, "tools/call", { name: "coreguard_verify_x402_settlement", arguments: verifyArgs });
+  assert.equal(wired.result.structuredContent.verdict, "VERIFIED");
+  assert.equal(wired.result.structuredContent.checks.receipt.verdict, "VERIFIED");
+  assert.equal(wired.result.structuredContent.checks.logScan.verdict, "USABLE");
+
+  const wrongChain = await req(5, "tools/call", { name: "coreguard_verify_x402_settlement", arguments: { ...verifyArgs, chainId: 1 } });
+  assert.equal(wrongChain.result.structuredContent.verdict, "UNVERIFIED");
+  assert.ok(wrongChain.result.structuredContent.issues.includes("CHAIN_MISMATCH"));
+
+  const claim = await req(6, "tools/call", {
+    name: "coreguard_verify_x402_settlement",
+    arguments: { ...verifyArgs, settlement: { network: "base", asset: "USDC", amount: "1000000", payTo, status: "pending" }, facilitatorPayload: { network: "base", asset: "USDC", amount: "1000000", payTo, txRef: receipt.transactionHash, status: "success", success: true } },
+  });
+  assert.equal(claim.result.structuredContent.checks.facilitatorClaim.verdict, "UNVERIFIED");
+  assert.equal(claim.result.structuredContent.verdict, "UNVERIFIED");
   child.stdin.end();
   await Promise.race([once(child, "exit"), new Promise(r => setTimeout(r, 2000))]);
 });

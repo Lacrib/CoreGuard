@@ -203,7 +203,7 @@ These 10 tools extend CoreGuard into x402/machine/delegation evidence flows. **B
 |---|---|
 | `coreguard_parse_x402_challenge` | Parse/normalize x402 402 accepts; fail-closed on missing fields. |
 | `coreguard_authorize_x402_payment` | Evaluate challenge against policy (maxAmount, allowedNetworks/Assets/PayTo); decision only, no payment. |
-| `coreguard_verify_x402_settlement` | Verify caller-supplied settlement evidence against challenge; no network confirmation. |
+| `coreguard_verify_x402_settlement` | Verify caller-supplied settlement evidence against challenge; optional `receipt`/`chainId`/`tokenAddress`/`logScanControl` add the chain-side checks below. No network confirmation. |
 | `coreguard_reconcile_payment` | Reconcile authorization, settlement evidence, and receipt. |
 | `coreguard_meter_agent_usage` | Deterministic usage/cost metering from event amounts. |
 | `coreguard_register_machine` | Create local machine registration record from manifest; no external attestation. |
