@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { verifyHandover, verdictDigest, canonicalJson } from "../../packages/handover-observer/observer.mjs";
 import { decide } from "../../packages/handover-observer/receiver.mjs";
-import { buildDecisionTrace } from "../../packages/handover-observer/trace.mjs";
+import { buildDecisionTrace, compareDecisionTraces } from "../../packages/handover-observer/trace.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "..", "fixtures", "handover");
@@ -129,6 +129,11 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.equal(zTrace.simulated, true);
   assert.equal(zTrace.receiver_kind, "our_own_policy");
   assert.match(zTrace.receiver_note, /not an independent agent/);
+  assert.equal(zTrace.mover.kind, "step");
+  assert.equal(zTrace.mover.index, 18);
+  assert.equal(zTrace.mover.receipt_id, "d36b7021-90eb-4a1f-9ea4-60d5bc45540b");
+  assert.equal(zTrace.mover.outcome, "not_checked");
+  assert.equal(zTrace.mover.status, "refused");
 
   const a = verifyHandover(ADCTX, OBSERVER);
   const aTrace = buildDecisionTrace(a, decide(a));
@@ -136,4 +141,12 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.equal(aTrace.decision_after.decision, "proceed");
   assert.equal(aTrace.changed, false);
   assert.equal(aTrace.reason, null);
+  assert.equal(aTrace.mover, null);
+
+  // Line-by-line comparison: same trace matches itself; a different mover is a
+  // DIVERGENT finding, not an error.
+  assert.equal(compareDecisionTraces(zTrace, zTrace).verdict, "IDENTICAL");
+  const other = { ...zTrace, mover: { ...zTrace.mover, index: 19, receipt_id: "00000000-0000-0000-0000-000000000000" } };
+  assert.equal(compareDecisionTraces(zTrace, other).verdict, "DIVERGENT");
+  assert.equal(compareDecisionTraces(zTrace, { ...zTrace, handover_id: "x" }).verdict, "INCOMPARABLE");
 });

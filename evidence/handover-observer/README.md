@@ -28,7 +28,11 @@ Decision traces (`CG-HANDOVER-TRACE/1`) are in `trace-*.json` beside the verdict
 
 Each trace states the policy it applied (`policy.baseline: issuer_summary` for
 `decision_before`, `policy.after` for `decision_after`), the `reason` that moved
-the decision, and the `verdict_digest` it is bound to. The receiver is **our own
+the decision, a structured `mover` (step index, receipt id, outcome, status) and
+the `verdict_digest` it is bound to. `compareDecisionTraces(left, right)` in
+`packages/handover-observer/trace.mjs` compares two traces line by line and
+returns `IDENTICAL`, `DIVERGENT` or `INCOMPARABLE` without treating a different
+mover as a failure of either receiver. The receiver is **our own
 published policy** — `receiver_kind: "our_own_policy"`, `simulated: true`, and a
 `receiver_note` saying no independent agent consumed the verdict. A changed
 decision is evidence about this policy, not about a third party's behaviour.
@@ -37,10 +41,10 @@ Digests:
 
 - zamback bundle `sha256:9ff930d5e074ce193a5074ddfbc491eb0dbc86bc05a15e9eba5c1560e31f3720`
 - zamback verdict `sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51`
-- zamback trace `sha256:c1a69fd305707ba0bab5148dcfa894591b8e2fb4f4858584caec925d8170bf32`
+- zamback trace `sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474`
 - adctx bundle `sha256:5f3a41ab3e7004e555c31741ae4f25fe328596f34049904b18f54d7448aa4f41`
 - adctx verdict `sha256:590d7d9d6047943195a99db70182937fa23acb0f24f231f7d90e30e2bff83418`
-- adctx trace `sha256:779311719534d940b6b125116fe0d9e420429cfdb804f697978bd4921b4836c2`
+- adctx trace `sha256:ba3bb506e5d0003748146083f6d4b86f462775fad835c3b94b18c30142371083`
 
 Both runs also recompute `steps_digest` (newline-joined receipt ids) and the
 schema-0.4 `metadata_hash` (canonical §3.1 block), using the rules Zambo

@@ -9,7 +9,9 @@ The trace format proposed here is now an output rather than a sketch.
 `CG-HANDOVER-TRACE/1` records the handover id, the `verdict_digest` that ties the
 trace to the report, the observer and read time, both policies, both decisions
 with their basis, whether the decision changed, the first named check that moved
-it, the action taken — and `simulated: true`, because the receiver is still ours.
+it, a structured `mover` naming the step (index, receipt id, outcome, status),
+the action taken — and `simulated: true`, because the receiver is still ours.
+`compareDecisionTraces` puts two traces side by side line by line.
 
 Two runs on the public records, read 2026-11-27:
 
@@ -27,8 +29,9 @@ The zamback trace, shortened:
   "trace_version": "CG-HANDOVER-TRACE/1",
   "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
   "verdict_digest": "sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51",
-  "trace_digest": "sha256:c1a69fd305707ba0bab5148dcfa894591b8e2fb4f4858584caec925d8170bf32",
+  "trace_digest": "sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474",
   "receiver_kind": "our_own_policy",
+  "mover": {"kind":"step","index":18,"receipt_id":"d36b7021-90eb-4a1f-9ea4-60d5bc45540b","outcome":"not_checked","status":"refused"},
   "decision_before": {
     "decision": "proceed",
     "basis": "issuer summary only: status=accepted, receipt_checks.checked=41, not_checked=1 (listed but not interpreted)"

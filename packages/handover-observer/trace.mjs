@@ -55,6 +55,7 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
 
   const after = { decision: decision.decision, reasons: decision.reasons ?? [] };
   const changed = before.decision !== after.decision;
+  const mover = changed ? findMover(verdict, after) : null;
 
   const trace = {
     trace_version: TRACE_VERSION,
@@ -75,6 +76,9 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
     },
     decision_before: before,
     decision_after: after,
+    // The step or commitment that actually moved the decision. A trace that
+    // names only the verdict digest cannot be audited back to its mover.
+    mover,
     changed,
     reason: changed ? after.reasons[0] ?? "decision changed with no named reason" : null,
     action_taken: after.decision,
@@ -89,4 +93,93 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
   // Content address for the trace itself: recompute it from the file and any
   // edited field shows up. This is tamper-evidence, not a signature.
   return Object.freeze({ ...trace, trace_digest: sha256(Buffer.from(canonicalJson(trace), "utf8")) });
+}
+
+/**
+ * findMover — bind the decision change to the first named reason and, when
+ * that reason is a step, to the step's index, receipt id, outcome and status.
+ * Prose reasons stay as they are; the structured fields are what a second
+ * receiver can compare without parsing English.
+ */
+function findMover(verdict, after) {
+  const reason = after.reasons?.[0] ?? null;
+  if (!reason) return null;
+  const stepMatch = reason.match(/^step\s*\[?(\d+)\]?\s*\(([^)]+)\)/);
+  if (stepMatch) {
+    const index = Number(stepMatch[1]);
+    const receiptId = stepMatch[2].trim();
+    const step = (verdict.steps ?? []).find((s) => s.index === index) ?? (verdict.steps ?? []).find((s) => s.receiptId === receiptId) ?? null;
+    return {
+      kind: "step",
+      index,
+      receipt_id: step?.receiptId ?? receiptId,
+      outcome: step?.outcome ?? null,
+      status: step?.status ?? null,
+      tool: step?.tool ?? null,
+      reason,
+    };
+  }
+  const scope = /steps_digest/.test(reason)
+    ? "steps_digest"
+    : /metadata_hash/.test(reason)
+      ? "metadata_hash"
+      : /merkle/i.test(reason)
+        ? "merkle_root"
+        : null;
+  return {
+    kind: scope ? "commitment" : "verdict",
+    scope,
+    index: null,
+    receipt_id: null,
+    outcome: verdict.outcome ?? null,
+    status: verdict.handover?.status ?? null,
+    reason,
+  };
+}
+
+/**
+ * compareDecisionTraces — line-by-line comparison of two receiver traces.
+ * The comparison deliberately does not require verdict digests to match: each
+ * digest binds a verdict to its own read time and observer, so a reader
+ * recomputes it from the report instead. A differing mover is reported as a
+ * finding about two policies, not as a failure of either party.
+ */
+export function compareDecisionTraces(left, right) {
+  if (!left || typeof left !== "object") throw new TypeError("compareDecisionTraces requires a left trace");
+  if (!right || typeof right !== "object") throw new TypeError("compareDecisionTraces requires a right trace");
+  const decisionOf = (v) => (typeof v === "string" ? v : v?.decision ?? null);
+  const moverOf = (t) => {
+    if (t.mover) return t.mover;
+    const reason = typeof t.reason === "string" ? t.reason : "";
+    const m = reason.match(/^step\s*\[?(\d+)\]?\s*\(([^)]+)\)/);
+    if (m) return { kind: "step", index: Number(m[1]), receipt_id: m[2].trim() };
+    if (/steps_digest/.test(reason)) return { kind: "commitment", scope: "steps_digest" };
+    if (/metadata_hash/.test(reason)) return { kind: "commitment", scope: "metadata_hash" };
+    if (/merkle/i.test(reason)) return { kind: "commitment", scope: "merkle_root" };
+    return reason ? { kind: "verdict" } : null;
+  };
+  const fingerprint = (m) => (m ? [m.kind, m.scope ?? m.index ?? "", m.receipt_id ?? ""].join(":") : null);
+  const row = (field, a, b) => ({
+    field,
+    left: a,
+    right: b,
+    status: a === null && b === null ? "MATCH" : a === null || b === null ? "ONE_SIDED" : a === b ? "MATCH" : "DIFF",
+  });
+  const rows = [
+    row("handover_id", left.handover_id ?? null, right.handover_id ?? null),
+    row("decision_before", decisionOf(left.decision_before), decisionOf(right.decision_before)),
+    row("decision_after", decisionOf(left.decision_after), decisionOf(right.decision_after)),
+    row("reason", left.reason ?? null, right.reason ?? null),
+    row("mover", fingerprint(moverOf(left)), fingerprint(moverOf(right))),
+  ];
+  const handoverAgrees = rows[0].status === "MATCH";
+  const divergent = rows.slice(1).some((r) => r.status !== "MATCH");
+  return {
+    spec: TRACE_VERSION,
+    type: "receiver_trace_comparison",
+    rows,
+    verdict: !handoverAgrees ? "INCOMPARABLE" : divergent ? "DIVERGENT" : "IDENTICAL",
+    note: "verdict_digest is not compared: it binds a verdict to its read time and observer; recompute each digest from its report instead.",
+    boundary: "A DIVERGENT row is a finding about two policies on the same record, not a failure of either party.",
+  };
 }

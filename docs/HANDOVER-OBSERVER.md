@@ -78,7 +78,11 @@ issuer's summary alone, `decision_after` from the verdict — with the policy it
 applied, the `verdict_digest`, the first named reason that moved it, and the
 ownership label: `receiver_kind: "our_own_policy"`, `receiver_note` and
 `simulated: true`, because the receiver is our own published policy, not an
-independent agent.
+independent agent — plus a structured `mover` naming the step that moved the
+decision (index, receipt id, outcome, status), so a second receiver can compare
+traces without parsing prose. `compareDecisionTraces(left, right)` returns
+`IDENTICAL`, `DIVERGENT` or `INCOMPARABLE` and treats a differing mover as a
+finding about two policies, not a failure of either party.
 
 On the two records: zamback `proceed → hold` (step 18 refused, operation
 `not_checked`), adctx `proceed → proceed`. The second result matters as much as

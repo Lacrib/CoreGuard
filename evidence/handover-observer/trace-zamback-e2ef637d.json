@@ -27,6 +27,15 @@
       "step[18] receipt d36b7021-90eb-4a1f-9ea4-60d5bc45540b: recorded status is refused; the receipt bytes verify, the operation did not complete"
     ]
   },
+  "mover": {
+    "kind": "step",
+    "index": 18,
+    "receipt_id": "d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+    "outcome": "not_checked",
+    "status": "refused",
+    "tool": "handover",
+    "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused"
+  },
   "changed": true,
   "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused",
   "action_taken": "hold",
@@ -41,5 +50,5 @@
     "metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer",
     "steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root"
   ],
-  "trace_digest": "sha256:c1a69fd305707ba0bab5148dcfa894591b8e2fb4f4858584caec925d8170bf32"
+  "trace_digest": "sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474"
 }

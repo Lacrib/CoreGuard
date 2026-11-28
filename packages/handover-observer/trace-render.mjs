@@ -107,7 +107,7 @@ export function renderTrace(trace, { generatedAt } = {}) {
   </div>
   <span class="changed">${trace.changed ? "decision changed" : "decision unchanged"}</span>
 
-  <div class="reason"><b>Why</b>${esc(trace.reason ?? "No check moved the decision.")}</div>
+  <div class="reason"><b>Why</b>${esc(trace.reason ?? "No check moved the decision.")}${trace.mover ? `<div class="sub" style="margin:8px 0 0">Mover: ${esc(trace.mover.kind)}${trace.mover.index !== null && trace.mover.index !== undefined ? ` #${esc(trace.mover.index)}` : ""}${trace.mover.receipt_id ? ` \u00b7 ${esc(trace.mover.receipt_id)}` : ""}${trace.mover.outcome ? ` \u00b7 ${esc(trace.mover.outcome)}` : ""}${trace.mover.status ? ` \u00b7 status ${esc(trace.mover.status)}` : ""}</div>` : ""}</div>
 
   <section>
     <h2>After-verdict reasons</h2>

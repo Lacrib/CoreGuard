@@ -26,6 +26,7 @@
       "every receipt and every operation this policy requires verified"
     ]
   },
+  "mover": null,
   "changed": false,
   "reason": null,
   "action_taken": "proceed",
@@ -40,5 +41,5 @@
     "metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer",
     "steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root"
   ],
-  "trace_digest": "sha256:779311719534d940b6b125116fe0d9e420429cfdb804f697978bd4921b4836c2"
+  "trace_digest": "sha256:ba3bb506e5d0003748146083f6d4b86f462775fad835c3b94b18c30142371083"
 }
