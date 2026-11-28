@@ -63,7 +63,7 @@ test("verifyX402Settlement verifies matching confirmed evidence", () => {
   const from = "0x00000000000000000000000000000000000000Cd";
   const transfer = (to, value) => ({
     address: token,
-    topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", `0x${from.padStart(66, "0").slice(2)}`, `0x${to.slice(2).padStart(64, "0")}`],
+    topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", `0x${from.slice(2).padStart(64, "0")}`, `0x${to.slice(2).padStart(64, "0")}`],
     data: `0x${BigInt(value).toString(16).padStart(64, "0")}`,
   });
   const evmChallenge = { accepts: [{ network: "base", chainId: 8453, asset: "USDC", assetAddress: token, amount: "1000000", payTo }] };
@@ -78,6 +78,22 @@ test("verifyX402Settlement verifies matching confirmed evidence", () => {
   assert.ok(decodeErc20TransferLogs({ receipt, expected: { tokenAddress: fakeToken, to: payTo, amount: "1000000" } }).issues.includes("NO_TRANSFER_TO_PAY_TO"));
   assert.ok(verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 1, tokenAddress: token }).issues.includes("CHAIN_MISMATCH"));
   assert.ok(verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt: { ...receipt, logs: [transfer("0x00000000000000000000000000000000000000Ef", 1000000)] }, chainId: 8453, tokenAddress: token }).issues.includes("NO_TRANSFER_TO_PAY_TO"));
+
+  // A reverted receipt cannot carry a transfer, even if logs are supplied.
+  assert.ok(verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt: { ...receipt, status: 0 }, chainId: 8453, tokenAddress: token }).issues.includes("RECEIPT_NOT_SUCCESSFUL"));
+  // Missing logs is a named failure, never an empty success.
+  assert.ok(decodeErc20TransferLogs({ receipt: { status: 1, transactionHash: receipt.transactionHash }, expected: { tokenAddress: token, to: payTo, amount: "1000000" } }).issues.includes("MISSING_LOGS"));
+  // A challenge without a chain id cannot bind the receipt.
+  const unbound = { accepts: [{ network: "base", asset: "USDC", assetAddress: token, amount: "1000000", payTo }] };
+  assert.ok(verifyEvmSettlementReceipt({ challenge: unbound, receipt, chainId: 8453, tokenAddress: token }).issues.includes("CHAIN_ID_UNBOUND"));
+  // Reorg depth is checked when finality is supplied, and reported when absent.
+  const shallow = verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 8453, tokenAddress: token, finality: { blockNumber: 100, headBlockNumber: 104, minConfirmations: 12 } });
+  assert.equal(shallow.verdict, "UNVERIFIED");
+  assert.ok(shallow.issues.includes("INSUFFICIENT_CONFIRMATIONS"));
+  const deep = verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 8453, tokenAddress: token, finality: { blockNumber: 100, headBlockNumber: 112, minConfirmations: 12 } });
+  assert.equal(deep.verdict, "VERIFIED");
+  assert.equal(deep.finality.depth, 13);
+  assert.equal(verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 8453, tokenAddress: token }).finality.assessed, false);
 });
 
 test("reconcilePayment detects missing pieces", () => {

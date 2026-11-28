@@ -701,6 +701,7 @@ const TOOLS = Object.freeze([
       tokenAddress: { type: "string", description: "token contract address from the challenge; token identity is never the symbol" },
       network: { type: "string", description: "optional network selector when the challenge carries several accepts" },
       facilitatorPayload: { type: "object", description: "optional raw facilitator response, mapped to evidence as a claim only (never verified by its success flag)" },
+      finality: { type: "object", description: "optional {blockNumber, headBlockNumber, minConfirmations}; reorg safety is only assessed when supplied" },
       logScanControl: { type: "object", description: "optional control-query result {blocks, matches}; an empty log scan without a non-empty control is FALSE_CLEAN" },
       logScanProvider: { type: "string" },
       ...CALLER_CONTEXT_PROPERTY },
@@ -817,7 +818,8 @@ function verifyX402SettlementWithChain(args) {
       receipt: args.receipt,
       chainId: args.chainId,
       tokenAddress: args.tokenAddress,
-      network: args.network,
+      network: args.network ?? (isPlainObject(args.settlement) ? args.settlement.network : undefined),
+      finality: isPlainObject(args.finality) ? args.finality : undefined,
       accept: isPlainObject(args.accept) ? args.accept : undefined,
     });
     if (checks.receipt.verdict !== "VERIFIED") issues.push(...checks.receipt.issues);
