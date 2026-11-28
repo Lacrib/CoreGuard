@@ -379,6 +379,26 @@ no `toolCalls`): `INVALID_SNAPSHOT`, `UNSUPPORTED_NETWORK`, `MISSING_ACCOUNT_ID`
 `UNKNOWN_PRESENTED_SIGNER`, `INVALID_LEVEL`, `INVALID_SOROBAN`,
 `SOROBAN_ENTRY_MISSING`, `SOROBAN_EXPECTED_MISSING`, `CURRENT_LEDGER_MISSING`.
 
+### Where the snapshot comes from
+
+The adapter does not import `smart-account-kit` and never fetches. The caller
+composes the snapshot from two separate kit surfaces:
+
+- `kit.rules.get(ruleId)` gives the rule: `signers` (`Delegated(G…)` or
+  `External(verifier, keyData)`), `context_type`, `policies` and `valid_until`.
+- `kit.policyClients` gives the effective weight (threshold, weighted or
+  spending-limit state), keyed by `(smart_account, context_rule_id)`. That weight
+  is **not** a field on `ContextRule`; never default it to 1.
+- The authorization entry supplies `contractId`, `functionName`, `argsDigest`
+  and `signatureExpirationLedger` for `soroban.entry`.
+
+`rules.get` and `policyClients` are separate `simulateTransaction` reads and may
+land on **different ledgers**. There is no single atomic snapshot to hand over:
+record the ledger each read came from, and if the two disagree or one is missing,
+the honest result is `NOT_CHECKED`, not a pass. `ContextRule.policies` holds
+policy contract addresses only — no types and no ABIs — so custom or multi-policy
+constraints must not be flattened into one weight.
+
 Runnable offline example with a synthetic snapshot and all three results
 printed: [`examples/smart-account-adapter/run.mjs`](../../examples/smart-account-adapter/run.mjs).
 

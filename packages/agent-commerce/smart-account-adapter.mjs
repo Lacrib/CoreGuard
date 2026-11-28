@@ -13,6 +13,13 @@
  * has, sorts it deterministically and digests it so a tamper is visible.
  * VERIFIED ≠ SAFE.
  *
+ * Snapshot source: the caller composes it from kit.rules.get(ruleId) (signers,
+ * policies, valid_until) and kit.policyClients (the effective weight, keyed by
+ * (smart_account, context_rule_id)). Those are separate simulateTransaction
+ * reads and may land on different ledgers; this adapter does not join them into
+ * an atomic snapshot. Carry the ledger each read came from, and report
+ * NOT_CHECKED rather than a pass when either source is missing.
+ *
  * Snapshot fields (all caller-supplied):
  *   network                "testnet" | "mainnet" | "futurenet"
  *   accountId               string, required
