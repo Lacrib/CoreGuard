@@ -6,7 +6,9 @@
  * `kit.rules.get(ruleId)` and the relevant `kit.policyClients` supplies those
  * reads here, together with an authorization entry. The composer refuses
  * ledger skew and custom policies without a caller-supplied descriptor, then
- * hands a snapshot to the existing adapter. VERIFIED != SAFE.
+ * hands a snapshot to the existing adapter, which maps it into the three
+ * CG-W6/1 checks. Those checks run locally here and their verdicts are printed.
+ * VERIFIED != SAFE.
  *
  * Run: node examples/stellar-snapshot-composition/run.mjs
  */
@@ -15,6 +17,9 @@ import {
   COMPOSER_SPEC, COMPOSER_BOUNDARY, composeSmartAccountSnapshot,
 } from "../../packages/agent-commerce/stellar-snapshot-composer.mjs";
 import { fromSmartAccountSnapshot } from "../../packages/agent-commerce/smart-account-adapter.mjs";
+import {
+  verifyStellarSmartAccountSigners, verifyStellarMultisigThresholds, verifyStellarSorobanAuthEntry,
+} from "../../packages/agent-commerce/wave6.mjs";
 
 const ARGS_DIGEST = `sha256:${"ab".repeat(32)}`;
 const CONTRACT = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -69,10 +74,25 @@ console.log(`policy kinds:      ${composed.composition.policyEvidence.map((p) =>
 console.log(`custom descriptor: ${JSON.stringify(composed.composition.policyEvidence.find((p) => p.kind === "custom").descriptor)}`);
 console.log(`composition digest: ${composed.compositionDigest}`);
 console.log(`adapter digest:     ${mapped.snapshotDigest}`);
-console.log(`tool calls:         ${mapped.toolCalls.map((c) => c.name).join(", ")}`);
+const tools = {
+  coreguard_verify_stellar_smart_account_signers: verifyStellarSmartAccountSigners,
+  coreguard_verify_stellar_multisig_thresholds: verifyStellarMultisigThresholds,
+  coreguard_verify_stellar_soroban_auth_entry: verifyStellarSorobanAuthEntry,
+};
+let allPassed = true;
+console.log("");
+for (const call of mapped.toolCalls) {
+  const result = tools[call.name](call.arguments);
+  if (result.verdict !== "PASS") allPassed = false;
+  console.log(call.name);
+  console.log(`  verdict: ${result.verdict}   status: ${result.status}`);
+  if (result.failed?.length) console.log(`  failed:  ${result.failed.join(", ")}`);
+}
+console.log("");
+console.log(allPassed ? "all three checks passed" : "one or more checks did not pass");
 console.log("");
 console.log("not established:");
 for (const line of composed.notEstablished) console.log(`  - ${line}`);
 console.log("");
 console.log(`boundary: ${COMPOSER_BOUNDARY.statement}`);
-process.exit(0);
+process.exit(allPassed ? 0 : 1);

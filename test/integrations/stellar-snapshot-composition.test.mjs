@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { fromSmartAccountSnapshot } from "../../packages/agent-commerce/smart-account-adapter.mjs";
@@ -55,4 +56,16 @@ test("a caller-composed snapshot maps to three tool calls and a tamper-visible d
   const changed = structuredClone(snapshot);
   changed.signers[1].weight = 3;
   assert.notEqual(fromSmartAccountSnapshot(changed).snapshotDigest, a.snapshotDigest);
+});
+
+test("the offline composition example runs the whole path end to end", () => {
+  const r = spawnSync("node", ["examples/stellar-snapshot-composition/run.mjs"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /composition digest: sha256:20c0d9472b6e925a6ba234d94466cad11bcfdd6651333d8ca5724d1e79c4fb07/);
+  assert.match(r.stdout, /adapter digest:     sha256:a106b4e0557491168f259b4f57e214b25a36983e75da646145d1db7e96a5481b/);
+  assert.match(r.stdout, /coreguard_verify_stellar_smart_account_signers[\s\S]*verdict: PASS/);
+  assert.match(r.stdout, /coreguard_verify_stellar_multisig_thresholds[\s\S]*verdict: PASS/);
+  assert.match(r.stdout, /coreguard_verify_stellar_soroban_auth_entry[\s\S]*verdict: PASS/);
+  assert.match(r.stdout, /all three checks passed/);
+  assert.match(r.stdout, /atomic cross-ledger read/);
 });
