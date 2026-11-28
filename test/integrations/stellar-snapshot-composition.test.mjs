@@ -8,6 +8,13 @@ import { fromSmartAccountSnapshot } from "../../packages/agent-commerce/smart-ac
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = readFileSync(ROOT + "packages/agent-commerce/smart-account-adapter.mjs", "utf8");
 const DOC = readFileSync(ROOT + "docs/stellar-snapshot-composition.md", "utf8");
+const ADAPTER_DOC = readFileSync(ROOT + "packages/agent-commerce/README.md", "utf8");
+const adapterSection = (() => {
+  const start = ADAPTER_DOC.indexOf("### Where the snapshot comes from");
+  if (start === -1) return "";
+  const end = ADAPTER_DOC.indexOf("\n## ", start);
+  return ADAPTER_DOC.slice(start, end === -1 ? undefined : end);
+})();
 const HASH = "sha256:" + "ab".repeat(32);
 const CONTRACT = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
@@ -18,6 +25,9 @@ test("the snapshot boundary stays on the consumer side of the kit", () => {
   assert.ok(DOC.includes("kit.rules.get(ruleId)") && DOC.includes("kit.policyClients"));
   assert.ok(DOC.includes("policy contract addresses only"));
   assert.ok(DOC.includes("separate `simulateTransaction` calls"));
+  assert.ok(adapterSection.includes("kit.rules.get(ruleId)"), "adapter README must name the rule lookup");
+  assert.ok(adapterSection.includes("kit.policyClients"), "adapter README must name the policy clients");
+  assert.ok(adapterSection.includes("different ledgers"), "adapter README must state the reads can land on different ledgers");
 });
 
 test("a caller-composed snapshot maps to three tool calls and a tamper-visible digest", () => {
