@@ -17,6 +17,37 @@ Every case carries a pinned `expect` array of normalized results. Normalization 
 
 At the pinned commit the two outputs are identical across 12,705 bytes and 14 cases, including `RESERVATION_LAPSED`, `RESERVATION_EXPIRED`, `OWNER_CONFLICT`, `RECEIPT_REPLAY` and `PAYER_CONFLICT`.
 
+## What the purchase-id-only shape cannot reach
+
+The two purchase-id-only cases are `unscoped-store-is-opaque` and
+`purchase-id-only-lapsed-window`. They pin the two answers that matter there:
+a cross-owner lookup returns `OWNER_CONFLICT` with `state`, `expiresAt`,
+`retainedUntil`, `storedIntentDigest`, `incomingIntentDigest`, `artifact` and
+`receipt` all null; a lapsed read by the owning caller returns
+`RESERVATION_LAPSED` with `replay: false`, `artifact: null`, `expiresAt: 1010`
+and `retainedUntil: 1030`, and a late attach at the same instant returns
+`RESERVATION_EXPIRED`. The read and the closed write window agree.
+
+Three expectations from the owner-scoped matrix are structurally unreachable in
+this shape, and the matrix does not pretend otherwise:
+
+- **`distinct-owners-are-distinct-purchases` cannot happen.** The store holds one
+  row per purchase id, so the second authenticated owner hits the first owner's
+  row and gets an opaque `OWNER_CONFLICT`. There is no second `RESERVED` row to
+  observe, and no tenant-B reservation.
+- **A cross-owner `INTENT_MISMATCH` cannot be observed.** The owner gate runs
+  before the digest comparison, so a different owner never learns whether the
+  intent changed. The detailed mismatch remains reachable only to the owner who
+  created the row.
+- **A cross-owner `REPLAY` or `RECEIPT_REPLAY` cannot be observed.** Returning
+  the original artifact or receipt to a different owner would turn the gate into
+  a cross-tenant oracle, so that path returns the opaque conflict with both
+  fields null.
+
+What remains reachable is the part the shape exists for: duplicate handling for
+the same owner, the lapsed read, the closed write window, retention, settlement
+replay, and the opaque cross-owner answer.
+
 Two precision notes belong with the matrix, because the spec text outlives the code. `PENDING` and `RESERVATION_LAPSED` are read views of one `RESERVED` row, before and after its expiry; the store holds `RESERVED`, `SIGNED` and `SETTLED` only. And the opaque conflict is a response-shape guarantee produced after the same lookups as the detailed path — constant-time behavior is a deployment property recorded as an implementation note, not a claim a conformance test can read off a response.
 
 ## Commands
