@@ -256,21 +256,6 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
     declaredNotChecked.length ? { entries: declaredNotChecked.length } : undefined,
   );
 
-  // The preimage check is appended before the outcome is computed. Appending it
-  // afterwards would let a steps_digest mismatch fail a check while the record
-  // still reported `verified` — and decide() trusts the outcome.
-  if (typeof bundle.steps_digest === "string") {
-    add(
-      "steps_digest matches the published preimage rule (newline-joined receipt ids)",
-      stepsDigestOf(bundle) === normalizeDigest(bundle.steps_digest),
-      { declared: normalizeDigest(bundle.steps_digest), computed: stepsDigestOf(bundle) },
-    );
-    notEstablished.push("steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root");
-  }
-
-  const failed = checks.filter((c) => !c.ok);
-  const outcome = failed.length > 0 || !receiptsOk ? "verification_failed" : "verified";
-
   notEstablished.push(
     "issuer identity: the bundle publishes no pinned signing key",
     "outside timestamp: no independent time source is consulted",
@@ -281,6 +266,20 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
   } else {
     notEstablished.push("metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer");
   }
+  if (typeof bundle.steps_digest === "string") {
+    add(
+      "steps_digest matches the published preimage rule (newline-joined receipt ids)",
+      stepsDigestOf(bundle) === normalizeDigest(bundle.steps_digest),
+      { declared: normalizeDigest(bundle.steps_digest), computed: stepsDigestOf(bundle) },
+    );
+    notEstablished.push("steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root");
+  }
+
+  // The outcome is computed after every check, including steps_digest, so a
+  // mismatch fails the record itself and not just a row. The append position is
+  // kept last on purpose: verdict digests pin the checks array order.
+  const failed = checks.filter((c) => !c.ok);
+  const outcome = failed.length > 0 || !receiptsOk ? "verification_failed" : "verified";
   return finalize({
     observer,
     readAt,
