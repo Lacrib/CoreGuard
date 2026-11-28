@@ -434,6 +434,8 @@ the honest result is `NOT_CHECKED`, not a pass. `ContextRule.policies` holds
 policy contract addresses only — no types and no ABIs — so custom or multi-policy
 constraints must not be flattened into one weight.
 
+`packages/agent-commerce/stellar-snapshot-composer.mjs` puts that rule into code on the consumer side. It refuses ledger skew, requires a client for every declared policy, and refuses a custom policy that arrives without a caller-supplied type and constraints descriptor. See `docs/stellar-snapshot-composition.md` and the offline example at `examples/stellar-snapshot-composition/run.mjs`. No kit API, network call or compatibility claim is added.
+
 Runnable offline example with a synthetic snapshot and all three results
 printed: [`examples/smart-account-adapter/run.mjs`](../../examples/smart-account-adapter/run.mjs).
 
