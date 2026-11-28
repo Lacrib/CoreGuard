@@ -139,10 +139,11 @@ function findMover(verdict, after) {
 
 /**
  * compareDecisionTraces — line-by-line comparison of two receiver traces.
- * The comparison deliberately does not require verdict digests to match: each
- * digest binds a verdict to its own read time and observer, so a reader
- * recomputes it from the report instead. A differing mover is reported as a
- * finding about two policies, not as a failure of either party.
+ * The verdict rests on the handover id, both decisions and the mover
+ * fingerprint. The reason is kept as review context, not as a deciding row:
+ * two receivers can describe the same mover in different words. Verdict digests
+ * are not compared either, because each binds a verdict to its own read time and
+ * observer; a reader recomputes it from the report instead.
  */
 export function compareDecisionTraces(left, right) {
   if (!left || typeof left !== "object") throw new TypeError("compareDecisionTraces requires a left trace");
@@ -173,7 +174,9 @@ export function compareDecisionTraces(left, right) {
     row("mover", fingerprint(moverOf(left)), fingerprint(moverOf(right))),
   ];
   const handoverAgrees = rows[0].status === "MATCH";
-  const divergent = rows.slice(1).some((r) => r.status !== "MATCH");
+  // `reason` is context: wording differences alone do not make a comparison
+  // DIVERGENT. The mover fingerprint does, because it names what moved.
+  const divergent = rows.slice(1).some((r) => r.field !== "reason" && r.status !== "MATCH");
   return {
     spec: TRACE_VERSION,
     type: "receiver_trace_comparison",

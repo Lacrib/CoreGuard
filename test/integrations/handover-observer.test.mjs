@@ -147,8 +147,15 @@ test("the decision trace records both decisions, the verdict digest and the move
   // Line-by-line comparison: same trace matches itself; a different mover is a
   // DIVERGENT finding, not an error.
   assert.equal(compareDecisionTraces(zTrace, zTrace).verdict, "IDENTICAL");
+  // Rephrasing the reason is context, not a divergence: same decisions and same mover.
+  const reworded = { ...zTrace, reason: "step 18 refused, so the receiver holds" };
+  const rewordedCmp = compareDecisionTraces(zTrace, reworded);
+  assert.equal(rewordedCmp.verdict, "IDENTICAL");
+  assert.equal(rewordedCmp.rows.find((r) => r.field === "reason").status, "DIFF");
+  // A different mover still diverges, and a different handover cannot compare.
   const other = { ...zTrace, mover: { ...zTrace.mover, index: 19, receipt_id: "00000000-0000-0000-0000-000000000000" } };
   assert.equal(compareDecisionTraces(zTrace, other).verdict, "DIVERGENT");
+  assert.equal(compareDecisionTraces(zTrace, { ...zTrace, decision_after: { decision: "proceed", reasons: [] } }).verdict, "DIVERGENT");
   assert.equal(compareDecisionTraces(zTrace, { ...zTrace, handover_id: "x" }).verdict, "INCOMPARABLE");
 
   // Rot guard: recompute each committed trace from its own bytes, then bind it
