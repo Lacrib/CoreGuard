@@ -1,7 +1,7 @@
 {
   "trace_version": "CG-HANDOVER-TRACE/1",
   "handover_id": "60b51198-98fa-40c1-be0c-5566eded0feb",
-  "verdict_digest": "sha256:75634942367aa54dd729e4908743130b2fe47aaa30a367ca5e6ca5638c13317b",
+  "verdict_digest": "sha256:b78c0021bf1aa5c593625a0bc3b83cd855270f01a1a46cdf7a08358853e3acb8",
   "verdict_outcome": "verified",
   "observer": "coreguard-observer:cli",
   "read_at": "2026-11-27T12:00:00.000Z",
@@ -34,8 +34,7 @@
     "a changed decision is evidence about this policy, not about a third party's behaviour",
     "issuer identity: the bundle publishes no pinned signing key",
     "outside timestamp: no independent time source is consulted",
-    "result correctness: a matching digest says the record is unchanged, not that the work was right",
-    "metadata_hash preimage: schema 0.4 requires the field, the public material does not define its preimage",
-    "steps_digest preimage: the field is carried but its construction is not published"
-  ]
+    "result correctness: a matching digest says the record is unchanged, not that the work was right"
+  ],
+  "trace_digest": "sha256:d648fe6d81340aa27ed0ad83e9393444d655821b61cdac06b147f13270341768"
 }

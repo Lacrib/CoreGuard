@@ -3,7 +3,7 @@
   "readAt": "2026-11-27T12:00:00.000Z",
   "source": {
     "url": null,
-    "file": "/tmp/h1.json",
+    "file": "test/fixtures/handover/zamback-e2ef637d.json",
     "bytes": 184950
   },
   "verdict": {
@@ -659,6 +659,11 @@
       "computed": "734a5cb52e453f33d5b0ca6a2cbba2760d49453df61b779d628ba1569f80bc1a",
       "ok": true
     },
+    "stepsDigest": {
+      "claimed": "258dc2ec13ba1ea6e9a55d28a21276ad63abe069754e3b456d0c144751343127",
+      "computed": "258dc2ec13ba1ea6e9a55d28a21276ad63abe069754e3b456d0c144751343127",
+      "ok": true
+    },
     "workflowReceipt": {
       "id": "ff7b6cd3-871e-4fdc-9186-e6e60e0e36fd",
       "schema": "0.4",
@@ -667,7 +672,8 @@
         "present": true,
         "formatOk": true,
         "value": "sha256:edd66244b6ffd7f5edd957b3890d2ad1f97bc3a2fce40c2b02de9c7bd7ca61be",
-        "preimageChecked": false
+        "computed": "sha256:edd66244b6ffd7f5edd957b3890d2ad1f97bc3a2fce40c2b02de9c7bd7ca61be",
+        "preimageChecked": true
       }
     },
     "issuerClaims": {
@@ -2223,6 +2229,22 @@
         }
       },
       {
+        "id": "metadata_hash recomputes from the §3.1 canonical block",
+        "ok": true,
+        "detail": {
+          "claimed": "sha256:edd66244b6ffd7f5edd957b3890d2ad1f97bc3a2fce40c2b02de9c7bd7ca61be",
+          "computed": "sha256:edd66244b6ffd7f5edd957b3890d2ad1f97bc3a2fce40c2b02de9c7bd7ca61be"
+        }
+      },
+      {
+        "id": "steps_digest recomputes from the receipt ids in steps order",
+        "ok": true,
+        "detail": {
+          "claimed": "258dc2ec13ba1ea6e9a55d28a21276ad63abe069754e3b456d0c144751343127",
+          "computed": "258dc2ec13ba1ea6e9a55d28a21276ad63abe069754e3b456d0c144751343127"
+        }
+      },
+      {
         "id": "refused receipt ids are not also counted as steps",
         "ok": true,
         "detail": {
@@ -2244,21 +2266,14 @@
         "scope": "step[18] receipt d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
         "reason": "not_attempted",
         "detail": "recorded status is refused; the receipt bytes verify, the operation did not complete"
-      },
-      {
-        "scope": "steps_digest",
-        "reason": "outside_scope",
-        "detail": "no published preimage rule"
       }
     ],
     "notEstablished": [
       "issuer identity: the bundle publishes no pinned signing key",
       "outside timestamp: no independent time source is consulted",
-      "result correctness: a matching digest says the record is unchanged, not that the work was right",
-      "metadata_hash preimage: schema 0.4 requires the field, the public material does not define its preimage",
-      "steps_digest preimage: the field is carried but its construction is not published"
+      "result correctness: a matching digest says the record is unchanged, not that the work was right"
     ],
-    "verdictDigest": "sha256:16b425972a46bda507f6efa2fd8e41e4658a547f32f253890e08831b79727012"
+    "verdictDigest": "sha256:35b281ba8680a84b082ef93cbf62aba12a8d1e5a6d1ba8c0d359f277a484fd67"
   },
   "decision": {
     "receiverVersion": "CG-HANDOVER-RECEIVER/1",

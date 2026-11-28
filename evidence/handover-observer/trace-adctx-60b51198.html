@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CoreGuard trace · 60b51198…</title>
+<style>
+  :root{--orange:#FF6B00;--amber:#F5A524;--ink:#0B0F14;--steel:#2B3440;--muted:#8B97A8;--line:#232B36;--paper:#0E131A}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:#F4F7FB;font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:44px 26px 80px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:22px;border-bottom:1px solid var(--line);padding-bottom:22px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .brand svg{width:54px;height:54px;display:block}
+  .brand b{font-size:20px;letter-spacing:-.02em}
+  .brand span{display:block;color:var(--muted);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+  .chip{border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+  h1{font-size:clamp(30px,5vw,54px);line-height:1.05;letter-spacing:-.03em;margin:34px 0 8px}
+  h1 em{font-style:normal;color:var(--orange)}
+  .sub{color:var(--muted);margin:0 0 30px}
+  .flow{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;margin:30px 0 10px}
+  .card{background:linear-gradient(160deg,#151C25,#0F151D);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
+  .card .lbl{color:var(--muted);font-size:11px;letter-spacing:.16em;text-transform:uppercase}
+  .card .val{font-size:30px;font-weight:750;letter-spacing:-.02em;margin-top:6px;color:#FF6B00}
+  .card.after .val{color:#FF6B00}
+  .arrow{font-size:28px;color:var(--orange)}
+  .changed{display:inline-block;margin-top:14px;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 13px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+  .reason{border-left:3px solid var(--orange);background:#131A22;padding:16px 20px;border-radius:0 12px 12px 0;margin:26px 0}
+  .reason b{display:block;color:var(--muted);font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:5px}
+  section{margin:38px 0}
+  h2{font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+  ul{margin:0;padding-left:20px}
+  li{margin:7px 0}
+  code{font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;color:#E7EDF6}
+  .digest{background:#0A0E13;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+  .digest span{display:block;color:var(--muted);font-size:11px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:5px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  td:first-child{color:var(--muted);width:38%}
+  footer{margin-top:54px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+  .warn{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="CoreGuard shield mark">
+  <defs>
+    <linearGradient id="cgOrange" x1="0" y1="0" x2=".25" y2="1">
+      <stop offset="0" stop-color="#FFC53D"/>
+      <stop offset=".38" stop-color="#FFA31A"/>
+      <stop offset=".68" stop-color="#FF8A00"/>
+      <stop offset="1" stop-color="#F4610A"/>
+    </linearGradient>
+    <linearGradient id="cgSteel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4A5568"/>
+      <stop offset=".45" stop-color="#232936"/>
+      <stop offset="1" stop-color="#10131A"/>
+    </linearGradient>
+    <mask id="cgSlit">
+      <rect width="512" height="512" fill="#fff"/>
+      <rect x="241" y="374" width="30" height="140" fill="#000"/>
+    </mask>
+  </defs>
+
+  <path fill="url(#cgOrange)" fill-rule="evenodd" mask="url(#cgSlit)"
+        d="M256 16 L460 136 L460 306 L256 472 L52 306 L52 136 Z
+           M256 90 L402 163 L402 296 L256 398 L110 296 L110 163 Z"/>
+  <path fill="#FFD867" opacity=".5" mask="url(#cgSlit)"
+        d="M256 16 L460 136 L460 172 L256 54 L52 172 L52 136 Z"/>
+
+  <g fill="none" stroke="url(#cgSteel)" stroke-width="54" stroke-linecap="butt" stroke-linejoin="miter">
+    <path d="M329 285 L329 313 L256 369 L175 313 L175 175 L329 175 L329 229"/>
+    <path d="M226 285 L329 285"/>
+  </g>
+  <path fill="none" stroke="#6E7A8C" stroke-width="10" opacity=".9" d="M326 151 L182 151"/>
+</svg>
+
+      <div><b>CoreGuard</b><span>Independent handover observer</span></div>
+    </div>
+    <div class="chip">CG-HANDOVER-TRACE/1</div>
+  </header>
+
+  <h1>Handover <em>60b51198…</em><br>two decisions, one named reason.</h1>
+  <p class="sub">Issuer summary on the left, the same policy after an independent read on the right. The receiver is a published policy; this is a simulation, and the record says so.</p>
+
+  <div class="flow">
+    <div class="card"><div class="lbl">Before the verdict</div><div class="val">proceed</div></div>
+    <div class="arrow">→</div>
+    <div class="card after"><div class="lbl">After the verdict</div><div class="val">proceed</div></div>
+  </div>
+  <span class="changed">decision unchanged</span>
+
+  <div class="reason"><b>Why</b>No check moved the decision.</div>
+
+  <section>
+    <h2>After-verdict reasons</h2>
+    <ul><li>every receipt and every operation this policy requires verified</li></ul>
+  </section>
+
+  <section>
+    <h2>Policy applied</h2>
+    <table><tr><td>requireWorkflowReceipt</td><td>true</td></tr><tr><td>requireAllStepsSuccessful</td><td>true</td></tr><tr><td>requireMerkle</td><td>true</td></tr></table>
+  </section>
+
+  <section>
+    <h2>Content address</h2>
+    <div class="digest"><span>Verdict digest</span><code>sha256:b78c0021bf1aa5c593625a0bc3b83cd855270f01a1a46cdf7a08358853e3acb8</code></div>
+    <div class="digest"><span>Trace digest</span><code>sha256:d648fe6d81340aa27ed0ad83e9393444d655821b61cdac06b147f13270341768</code></div>
+    <p class="warn">Recompute the trace digest from the JSON. This page can be copied or edited; recomputation is the check, and there is no issuer signature to trust.</p>
+  </section>
+
+  <section>
+    <h2>Limits carried into the decision</h2>
+    <ul><li>the receiver is a published policy, not an independent agent</li><li>decision_before reads the issuer summary and does not recompute the record</li><li>a changed decision is evidence about this policy, not about a third party&#39;s behaviour</li><li>issuer identity: the bundle publishes no pinned signing key</li><li>outside timestamp: no independent time source is consulted</li><li>result correctness: a matching digest says the record is unchanged, not that the work was right</li></ul>
+  </section>
+
+  <footer>
+    Observer coreguard-observer:cli · read 2026-11-27T12:00:00.000Z · page generated 2026-11-27T12:00:00.000Z<br>
+    VERIFIED ≠ SAFE. A changed decision is evidence about this policy, not about a third party's behaviour.
+  </footer>
+</div>
+</body>
+</html>

@@ -28,7 +28,9 @@ test("the 41-step handover recomputes from its own bytes", () => {
   assert.equal(v.merkle.ok, true);
   assert.equal(v.workflowReceipt.outcome, "verified");
   assert.equal(v.workflowReceipt.metadataHash.present, true);
-  assert.equal(v.workflowReceipt.metadataHash.preimageChecked, false);
+  assert.equal(v.workflowReceipt.metadataHash.preimageChecked, true);
+  assert.equal(v.stepsDigest.ok, true);
+  assert.equal(v.stepsDigest.computed, "258dc2ec13ba1ea6e9a55d28a21276ad63abe069754e3b456d0c144751343127");
   assert.equal(v.checks.filter((c) => !c.ok).length, 0);
 });
 
@@ -125,6 +127,8 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.equal(zTrace.changed, true);
   assert.match(zTrace.reason, /step 18/);
   assert.equal(zTrace.simulated, true);
+  assert.match(zTrace.trace_digest, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(buildDecisionTrace(z, decide(z)).trace_digest, zTrace.trace_digest);
 
   const a = verifyHandover(ADCTX, OBSERVER);
   const aTrace = buildDecisionTrace(a, decide(a));

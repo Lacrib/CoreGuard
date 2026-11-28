@@ -40,15 +40,19 @@ receiving agent needed.
 - the handover id the caller already holds
 
 It never calls Zambo's verification page, and `receipt_checks` is copied under
-`issuerClaims` for comparison only, never used as CoreGuard's verdict.
+`issuerClaims` for comparison only, never used as CoreGuard's verdict. Since
+2026-11-27 it also recomputes `steps_digest` and the schema-0.4 `metadata_hash`
+from the published preimage rules.
 
 ## What it does not establish
 
 - **issuer identity** — no pinned signing key is published in the bundle
 - **outside time** — no independent time source is consulted
 - **result correctness** — unchanged bytes are not correct work
-- **`steps_digest` / `metadata_hash` preimages** — the public material does not
-  define them, so both are `not_checked` with that reason
+- ~~`steps_digest` / `metadata_hash` preimages~~ — **closed 2026-11-27**: Zambo
+  published both rules, and the observer now recomputes them on both records
+  (`steps_digest` over newline-joined receipt ids; `metadata_hash` over the
+  canonical §3.1 block). Mismatches fail verification.
 
 These are printed on every report. `VERIFIED ≠ SAFE` is not a footer decoration;
 it is the boundary that makes the verified state worth something.

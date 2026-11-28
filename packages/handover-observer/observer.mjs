@@ -50,6 +50,79 @@ const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const sha256 = (buf) => `sha256:${createHash("sha256").update(buf).digest("hex")}`;
 
+/** RFC 8259 string escaping with non-ASCII written as \\uXXXX, per AER-1 §7.1. */
+function aer1Escape(value) {
+  let out = "";
+  for (const char of value) {
+    const cp = char.codePointAt(0);
+    if (char === '"') out += '\\"';
+    else if (char === "\\") out += "\\\\";
+    else if (cp === 0x08) out += "\\b";
+    else if (cp === 0x09) out += "\\t";
+    else if (cp === 0x0a) out += "\\n";
+    else if (cp === 0x0c) out += "\\f";
+    else if (cp === 0x0d) out += "\\r";
+    else if (cp < 0x20) out += `\\u${cp.toString(16).padStart(4, "0")}`;
+    else if (cp > 0x7e) {
+      if (cp > 0xffff) {
+        const offset = cp - 0x10000;
+        out += "\\u" + (0xd800 + (offset >> 10)).toString(16) + "\\u" + (0xdc00 + (offset & 0x3ff)).toString(16);
+      } else out += `\\u${cp.toString(16).padStart(4, "0")}`;
+    } else out += char;
+  }
+  return out;
+}
+
+/** Canonical JSON for the AER-1 metadata block: sorted names, no whitespace. */
+function canonicalBlock(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalBlock).join(",")}]`;
+  if (isObject(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `"${aer1Escape(key)}":${canonicalBlock(value[key])}`)
+      .join(",")}}`;
+  }
+  return `"${aer1Escape(String(value))}"`;
+}
+
+/**
+ * AER-1 §3.1 metadata block, from the values the receipt stores. Timestamp is
+ * the creation-time carrier when created_at is absent (§6); the tool triple
+ * lives in tool_context on deployed receipts.
+ */
+export function metadataBlock(receipt) {
+  const tool = isObject(receipt?.tool_context) ? receipt.tool_context : isObject(receipt?.tool) ? receipt.tool : null;
+  const block = {
+    created_at: receipt?.created_at ?? receipt?.timestamp,
+    id: receipt?.id,
+    output_hash: receipt?.output_hash,
+    provenance_class: receipt?.provenance_class,
+    receipt_schema_version: receipt?.receipt_schema_version,
+    tool: tool ? { name: tool.name, scope: tool.scope, version: tool.version } : null,
+  };
+  const complete =
+    typeof block.created_at === "string" &&
+    typeof block.id === "string" &&
+    typeof block.output_hash === "string" &&
+    typeof block.provenance_class === "string" &&
+    typeof block.receipt_schema_version === "string" &&
+    block.tool !== null &&
+    ["name", "scope", "version"].every((k) => typeof block.tool[k] === "string");
+  return complete ? block : null;
+}
+
+export function computeMetadataHash(receipt) {
+  const block = metadataBlock(receipt);
+  return block === null ? null : sha256(Buffer.from(canonicalBlock(block), "utf8"));
+}
+
+export function computeStepsDigest(stepIds) {
+  // The published field is lowercase hex without the `sha256:` prefix; the
+  // construction is SHA-256 over the ids joined by one newline.
+  if (!Array.isArray(stepIds) || stepIds.some((id) => typeof id !== "string")) return null;
+  return sha256(Buffer.from(stepIds.join("\n"), "utf8")).slice("sha256:".length);
+}
+
 /** Deterministic JSON: member names sorted, no whitespace. */
 export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -173,6 +246,23 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
   const merkle = verifyMerkle(bundle, rawSteps, add);
   const workflowReceipt = verifyWorkflowReceipt(bundle, add, notChecked);
 
+  const stepsDigest =
+    typeof bundle.steps_digest === "string"
+      ? (() => {
+          const computed = computeStepsDigest(rawSteps.map((step) => step?.id));
+          const claimedHex = String(bundle.steps_digest).replace(/^sha256:/, "");
+          const ok = computed !== null && computed === claimedHex;
+          add("steps_digest recomputes from the receipt ids in steps order", ok, {
+            claimed: bundle.steps_digest,
+            computed,
+          });
+          return { claimed: bundle.steps_digest, computed, ok };
+        })()
+      : null;
+  if (stepsDigest === null) {
+    notChecked.push({ scope: "steps_digest", reason: "not_attempted", detail: "field absent" });
+  }
+
   const refused = Array.isArray(bundle.refused_receipt_ids) ? bundle.refused_receipt_ids : [];
   const stepIds = new Set(rawSteps.map((step) => step?.id));
   add(
@@ -198,10 +288,6 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
   );
   if (workflowReceipt?.metadataHash?.present && !workflowReceipt.metadataHash.preimageChecked) {
     notEstablished.push("metadata_hash preimage: schema 0.4 requires the field, the public material does not define its preimage");
-  }
-  if (typeof bundle.steps_digest === "string") {
-    notEstablished.push("steps_digest preimage: the field is carried but its construction is not published");
-    notChecked.push({ scope: "steps_digest", reason: "outside_scope", detail: "no published preimage rule" });
   }
 
   return finalize({
@@ -231,6 +317,7 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
     },
     steps,
     merkle,
+    stepsDigest,
     workflowReceipt,
     issuerClaims: {
       receiptChecks: isObject(bundle.receipt_checks) ? bundle.receipt_checks : null,
@@ -356,23 +443,31 @@ function verifyWorkflowReceipt(bundle, add, notChecked) {
   const metadataHash = typeof receipt.metadata_hash === "string" ? receipt.metadata_hash : null;
   const metadataPresent = metadataHash !== null;
   const metadataFormatOk = metadataPresent && DIGEST_RE.test(metadataHash);
+  const computedMetadata = metadataPresent ? computeMetadataHash(receipt) : null;
+  const preimageOk = metadataFormatOk && computedMetadata !== null && computedMetadata === metadataHash;
   add(
     "workflow-close receipt carries a schema-0.4 metadata_hash with the published format",
     metadataFormatOk,
     { present: metadataPresent, found: metadataHash },
   );
-  if (!metadataPresent) {
+  if (metadataPresent) {
+    add("metadata_hash recomputes from the §3.1 canonical block", preimageOk, {
+      claimed: metadataHash,
+      computed: computedMetadata,
+    });
+  } else {
     notChecked.push({ scope: "workflow-close metadata_hash", reason: "not_attempted", detail: "field absent" });
   }
   return {
     id: typeof receipt.id === "string" ? receipt.id : null,
     schema: typeof receipt.receipt_schema_version === "string" ? receipt.receipt_schema_version : null,
-    outcome: parsed.verdict === "pass" ? "verified" : "verification_failed",
+    outcome: parsed.verdict === "pass" && preimageOk ? "verified" : "verification_failed",
     metadataHash: {
       present: metadataPresent,
       formatOk: metadataFormatOk,
       value: metadataHash,
-      preimageChecked: false,
+      computed: computedMetadata,
+      preimageChecked: preimageOk,
     },
   };
 }

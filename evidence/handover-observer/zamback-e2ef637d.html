@@ -59,7 +59,7 @@
     <div class="stat"><b>41</b><span>step receipts</span></div>
     <div class="stat"><b>41</b><span>bytes recomputed</span></div>
     <div class="stat"><b>1</b><span>declared not checked</span></div>
-    <div class="stat"><b>5</b><span>limits carried</span></div>
+    <div class="stat"><b>3</b><span>limits carried</span></div>
   </div>
 
   <section class="decision warn">
@@ -366,6 +366,8 @@
 <li class="pass"><span>PASS</span> workflow Merkle root recomputes under the declared construction</li>
 <li class="pass"><span>PASS</span> workflow-close receipt passes the AER-1 parser</li>
 <li class="pass"><span>PASS</span> workflow-close receipt carries a schema-0.4 metadata_hash with the published format</li>
+<li class="pass"><span>PASS</span> metadata_hash recomputes from the §3.1 canonical block</li>
+<li class="pass"><span>PASS</span> steps_digest recomputes from the receipt ids in steps order</li>
 <li class="pass"><span>PASS</span> refused receipt ids are not also counted as steps</li>
 <li class="pass"><span>PASS</span> the issuer&#39;s not_checked list is preserved, not promoted</li></ul>
   </section>
@@ -666,17 +668,14 @@
 
   <section>
     <h2>Not checked, with reasons</h2>
-    <ul><li><strong>step[18] receipt d36b7021-90eb-4a1f-9ea4-60d5bc45540b</strong> — not_attempted: recorded status is refused; the receipt bytes verify, the operation did not complete</li>
-<li><strong>steps_digest</strong> — outside_scope: no published preimage rule</li></ul>
+    <ul><li><strong>step[18] receipt d36b7021-90eb-4a1f-9ea4-60d5bc45540b</strong> — not_attempted: recorded status is refused; the receipt bytes verify, the operation did not complete</li></ul>
   </section>
 
   <section>
     <h2>What this report does not establish</h2>
     <ul><li>issuer identity: the bundle publishes no pinned signing key</li>
 <li>outside timestamp: no independent time source is consulted</li>
-<li>result correctness: a matching digest says the record is unchanged, not that the work was right</li>
-<li>metadata_hash preimage: schema 0.4 requires the field, the public material does not define its preimage</li>
-<li>steps_digest preimage: the field is carried but its construction is not published</li></ul>
+<li>result correctness: a matching digest says the record is unchanged, not that the work was right</li></ul>
     <p class="note">A verified record means the saved bytes are unchanged and bound to this handover. It does not mean the delivery succeeded, the issuer is who it claims to be, or the work was correct.</p>
   </section>
 
@@ -692,7 +691,7 @@
 
   <footer>
     <p>Bundle digest <code>sha256:9ff930d5e074ce193a5074ddfbc491eb0dbc86bc05a15e9eba5c1560e31f3720</code></p>
-    <p>Verdict digest <code>sha256:16b425972a46bda507f6efa2fd8e41e4658a547f32f253890e08831b79727012</code></p>
+    <p>Verdict digest <code>sha256:35b281ba8680a84b082ef93cbf62aba12a8d1e5a6d1ba8c0d359f277a484fd67</code></p>
     <p>Observer <code>coreguard-observer:cli</code> · read at <code>2026-11-27T12:00:00.000Z</code> · report generated <code>2026-11-27T12:00:00.000Z</code></p>
     <p>Source <code>local file</code></p>
     <p>VERIFIED ≠ SAFE. No issuer key was pinned; no external time source was consulted.</p>

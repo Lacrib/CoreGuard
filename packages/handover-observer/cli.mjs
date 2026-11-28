@@ -25,6 +25,7 @@ import { verifyHandover } from "./observer.mjs";
 import { decide } from "./receiver.mjs";
 import { buildDecisionTrace } from "./trace.mjs";
 import { renderReport } from "./render.mjs";
+import { renderTrace } from "./trace-render.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -69,7 +70,7 @@ async function readSource({ url, file }) {
 async function main() {
   const a = args(process.argv.slice(2));
   if (a.help) {
-    console.log("usage: handover-observer --url <https> | --file <path> [--expected-id <id>] [--observer <name>] [--out <json>] [--html <page>] [--trace <json>] [--read-at <rfc3339>]");
+    console.log("usage: handover-observer --url <https> | --file <path> [--expected-id <id>] [--observer <name>] [--out <json>] [--html <page>] [--trace <json>] [--trace-html <page>] [--read-at <rfc3339>]");
     return 0;
   }
 
@@ -114,6 +115,13 @@ async function main() {
     mkdirSync(dirname(resolve(process.cwd(), a.trace)), { recursive: true });
     writeFileSync(resolve(process.cwd(), a.trace), `${JSON.stringify(trace, null, 2)}\n`);
     console.log(`trace:   ${a.trace}`);
+  }
+
+  if (typeof a["trace-html"] === "string") {
+    const page = renderTrace(trace, { generatedAt: readAt });
+    mkdirSync(dirname(resolve(process.cwd(), a["trace-html"])), { recursive: true });
+    writeFileSync(resolve(process.cwd(), a["trace-html"]), page);
+    console.log(`trace page: ${a["trace-html"]}`);
   }
 
   if (typeof a.html === "string") {

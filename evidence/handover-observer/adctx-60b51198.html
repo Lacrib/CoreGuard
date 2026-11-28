@@ -59,7 +59,7 @@
     <div class="stat"><b>4</b><span>step receipts</span></div>
     <div class="stat"><b>4</b><span>bytes recomputed</span></div>
     <div class="stat"><b>0</b><span>declared not checked</span></div>
-    <div class="stat"><b>5</b><span>limits carried</span></div>
+    <div class="stat"><b>3</b><span>limits carried</span></div>
   </div>
 
   <section class="decision ok">
@@ -105,6 +105,8 @@
 <li class="pass"><span>PASS</span> workflow Merkle root recomputes under the declared construction</li>
 <li class="pass"><span>PASS</span> workflow-close receipt passes the AER-1 parser</li>
 <li class="pass"><span>PASS</span> workflow-close receipt carries a schema-0.4 metadata_hash with the published format</li>
+<li class="pass"><span>PASS</span> metadata_hash recomputes from the §3.1 canonical block</li>
+<li class="pass"><span>PASS</span> steps_digest recomputes from the receipt ids in steps order</li>
 <li class="pass"><span>PASS</span> refused receipt ids are not also counted as steps</li>
 <li class="pass"><span>PASS</span> the issuer&#39;s not_checked list is preserved, not promoted</li></ul>
   </section>
@@ -146,17 +148,14 @@
 
   <section>
     <h2>Not checked, with reasons</h2>
-    <ul><li><strong>handover draft</strong> — outside_scope: the bundle declares no graph.aer</li>
-<li><strong>steps_digest</strong> — outside_scope: no published preimage rule</li></ul>
+    <ul><li><strong>handover draft</strong> — outside_scope: the bundle declares no graph.aer</li></ul>
   </section>
 
   <section>
     <h2>What this report does not establish</h2>
     <ul><li>issuer identity: the bundle publishes no pinned signing key</li>
 <li>outside timestamp: no independent time source is consulted</li>
-<li>result correctness: a matching digest says the record is unchanged, not that the work was right</li>
-<li>metadata_hash preimage: schema 0.4 requires the field, the public material does not define its preimage</li>
-<li>steps_digest preimage: the field is carried but its construction is not published</li></ul>
+<li>result correctness: a matching digest says the record is unchanged, not that the work was right</li></ul>
     <p class="note">A verified record means the saved bytes are unchanged and bound to this handover. It does not mean the delivery succeeded, the issuer is who it claims to be, or the work was correct.</p>
   </section>
 
@@ -172,7 +171,7 @@
 
   <footer>
     <p>Bundle digest <code>sha256:5f3a41ab3e7004e555c31741ae4f25fe328596f34049904b18f54d7448aa4f41</code></p>
-    <p>Verdict digest <code>sha256:75634942367aa54dd729e4908743130b2fe47aaa30a367ca5e6ca5638c13317b</code></p>
+    <p>Verdict digest <code>sha256:b78c0021bf1aa5c593625a0bc3b83cd855270f01a1a46cdf7a08358853e3acb8</code></p>
     <p>Observer <code>coreguard-observer:cli</code> · read at <code>2026-11-27T12:00:00.000Z</code> · report generated <code>2026-11-27T12:00:00.000Z</code></p>
     <p>Source <code>local file</code></p>
     <p>VERIFIED ≠ SAFE. No issuer key was pinned; no external time source was consulted.</p>

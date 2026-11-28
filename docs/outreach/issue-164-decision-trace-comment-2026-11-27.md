@@ -26,7 +26,8 @@ The zamback trace, shortened:
 {
   "trace_version": "CG-HANDOVER-TRACE/1",
   "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
-  "verdict_digest": "sha256:16b425972a46bda507f6efa2fd8e41e4658a547f32f253890e08831b79727012",
+  "verdict_digest": "sha256:35b281ba8680a84b082ef93cbf62aba12a8d1e5a6d1ba8c0d359f277a484fd67",
+  "trace_digest": "sha256:72d6296063436d2…"
   "decision_before": {
     "decision": "proceed",
     "basis": "issuer summary only: status=accepted, receipt_checks.checked=41, not_checked=1 (listed but not interpreted)"
@@ -46,6 +47,14 @@ The baseline is deliberately naive: it reads `receipt_checks.checked=41` and
 `status=accepted` and does not interpret `not_checked=1`. That is the failure
 mode the trace exists to expose, so it is stated as the basis rather than hidden
 inside an "agent changed its mind" story.
+
+One update since the first version of this trace: Zambo published the
+`steps_digest` and `metadata_hash` preimages (#161, #162), and the observer now
+recomputes both. They match on both records. That removes `not_checked` from the
+commitment layer; the hold above now rests only on step 18's refused operation,
+not on a missing rule. The rambo trace in #164 held on `steps_digest`; with the
+rule published, that specific hold should disappear on a rerun — which is
+exactly the control the issue asked for.
 
 The 4-step record produces `proceed → proceed`, which is just as useful: a
 format that only fires on disagreement would be a demo, not a trace.

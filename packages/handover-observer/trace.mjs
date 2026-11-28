@@ -16,7 +16,12 @@
  * function of the verdict, not that a third party acted on it.
  */
 
+import { createHash } from "node:crypto";
+import { canonicalJson } from "./observer.mjs";
+
 export const TRACE_VERSION = "CG-HANDOVER-TRACE/1";
+
+const sha256 = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 
 const successStatuses = new Set(["accepted", "complete", "completed", "success", "verified"]);
 
@@ -51,7 +56,7 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
   const after = { decision: decision.decision, reasons: decision.reasons ?? [] };
   const changed = before.decision !== after.decision;
 
-  return Object.freeze({
+  const trace = {
     trace_version: TRACE_VERSION,
     handover_id: verdict.handover?.id ?? null,
     verdict_digest: verdict.verdictDigest ?? null,
@@ -75,5 +80,8 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
       "a changed decision is evidence about this policy, not about a third party's behaviour",
       ...(verdict.notEstablished ?? []),
     ]),
-  });
+  };
+  // Content address for the trace itself: recompute it from the file and any
+  // edited field shows up. This is tamper-evidence, not a signature.
+  return Object.freeze({ ...trace, trace_digest: sha256(Buffer.from(canonicalJson(trace), "utf8")) });
 }

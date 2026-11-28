@@ -3,7 +3,7 @@
   "readAt": "2026-11-27T12:00:00.000Z",
   "source": {
     "url": null,
-    "file": "/tmp/h2.json",
+    "file": "test/fixtures/handover/adctx-60b51198.json",
     "bytes": 35328
   },
   "verdict": {
@@ -100,6 +100,11 @@
       "computed": "40ae4916c793cc2275dc0df74d44c6a44411450865bacb56b748e7c276f84c9b",
       "ok": true
     },
+    "stepsDigest": {
+      "claimed": "116a8d85e28e19118c664b1e2e6860179f67f833540e2b0d19d7377017a1420f",
+      "computed": "116a8d85e28e19118c664b1e2e6860179f67f833540e2b0d19d7377017a1420f",
+      "ok": true
+    },
     "workflowReceipt": {
       "id": "16ee3524-d83f-4348-9ccf-77f35714b640",
       "schema": "0.4",
@@ -108,7 +113,8 @@
         "present": true,
         "formatOk": true,
         "value": "sha256:50f3d8054ea094fc70d050dcf9d237b2406696997d0d26c519c2a33483f60137",
-        "preimageChecked": false
+        "computed": "sha256:50f3d8054ea094fc70d050dcf9d237b2406696997d0d26c519c2a33483f60137",
+        "preimageChecked": true
       }
     },
     "issuerClaims": {
@@ -320,6 +326,22 @@
         }
       },
       {
+        "id": "metadata_hash recomputes from the §3.1 canonical block",
+        "ok": true,
+        "detail": {
+          "claimed": "sha256:50f3d8054ea094fc70d050dcf9d237b2406696997d0d26c519c2a33483f60137",
+          "computed": "sha256:50f3d8054ea094fc70d050dcf9d237b2406696997d0d26c519c2a33483f60137"
+        }
+      },
+      {
+        "id": "steps_digest recomputes from the receipt ids in steps order",
+        "ok": true,
+        "detail": {
+          "claimed": "116a8d85e28e19118c664b1e2e6860179f67f833540e2b0d19d7377017a1420f",
+          "computed": "116a8d85e28e19118c664b1e2e6860179f67f833540e2b0d19d7377017a1420f"
+        }
+      },
+      {
         "id": "refused receipt ids are not also counted as steps",
         "ok": true
       },
@@ -333,21 +355,14 @@
         "scope": "handover draft",
         "reason": "outside_scope",
         "detail": "the bundle declares no graph.aer"
-      },
-      {
-        "scope": "steps_digest",
-        "reason": "outside_scope",
-        "detail": "no published preimage rule"
       }
     ],
     "notEstablished": [
       "issuer identity: the bundle publishes no pinned signing key",
       "outside timestamp: no independent time source is consulted",
-      "result correctness: a matching digest says the record is unchanged, not that the work was right",
-      "metadata_hash preimage: schema 0.4 requires the field, the public material does not define its preimage",
-      "steps_digest preimage: the field is carried but its construction is not published"
+      "result correctness: a matching digest says the record is unchanged, not that the work was right"
     ],
-    "verdictDigest": "sha256:75634942367aa54dd729e4908743130b2fe47aaa30a367ca5e6ca5638c13317b"
+    "verdictDigest": "sha256:b78c0021bf1aa5c593625a0bc3b83cd855270f01a1a46cdf7a08358853e3acb8"
   },
   "decision": {
     "receiverVersion": "CG-HANDOVER-RECEIVER/1",
