@@ -171,4 +171,16 @@ test("the decision trace records both decisions, the verdict digest and the move
     assert.equal(committed.mover?.kind ?? null, moverKind, `${file}: mover kind drifted`);
     assert.equal(committed.mover?.index ?? null, moverIndex, `${file}: mover index drifted`);
   }
+
+  // The committed comparison against Zambo's third-party trace is evidence too:
+  // its left side is our trace, and the one disagreement is the mover.
+  const comparison = JSON.parse(readFileSync(join(evidence, "comparison-zamback-rambo.json"), "utf8"));
+  const ourTrace = JSON.parse(readFileSync(join(evidence, "trace-zamback-e2ef637d.json"), "utf8"));
+  assert.equal(comparison.spec, "CG-HANDOVER-TRACE-COMPARE/1");
+  assert.equal(comparison.left.trace_digest, ourTrace.trace_digest);
+  assert.equal(comparison.verdict, "DIVERGENT");
+  assert.equal(comparison.rows.length, 5);
+  assert.deepEqual(comparison.rows.filter((r) => r.status !== "MATCH").map((r) => r.field), ["reason", "mover"]);
+  assert.equal(comparison.left.mover.index, 18);
+  assert.match(comparison.right.trace_sha256, /^sha256:[0-9a-f]{64}$/);
 });

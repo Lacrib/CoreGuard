@@ -26,6 +26,14 @@ Decision traces (`CG-HANDOVER-TRACE/1`) are in `trace-*.json` beside the verdict
 | zamback | proceed | hold | yes | step 18 refused; operation not_checked |
 | adctx | proceed | proceed | no | none |
 
+The line-by-line comparison against Zambo's own receiver trace is committed as
+`comparison-zamback-rambo.json` (`CG-HANDOVER-TRACE-COMPARE/1`). Both traces
+agree on the handover, `decision_before` and `decision_after`; they differ on
+`reason` and `mover`, because that trace held on `steps_digest` before the
+preimage rule was published while ours holds on step 18. The right-hand trace is
+quoted with its source URL and byte digest, not adopted or endorsed; regenerate
+with the `--compare`, `--compare-url` and `--compare-out` CLI flags.
+
 Each trace states the policy it applied (`policy.baseline: issuer_summary` for
 `decision_before`, `policy.after` for `decision_after`), the `reason` that moved
 the decision, a structured `mover` (step index, receipt id, outcome, status) and

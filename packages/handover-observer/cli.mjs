@@ -17,13 +17,14 @@
  * is a report, not a gate.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { verifyHandover } from "./observer.mjs";
 import { decide } from "./receiver.mjs";
-import { buildDecisionTrace } from "./trace.mjs";
+import { buildDecisionTrace, compareDecisionTraces } from "./trace.mjs";
 import { renderReport } from "./render.mjs";
 import { renderTrace } from "./trace-render.mjs";
 
@@ -115,6 +116,45 @@ async function main() {
     mkdirSync(dirname(resolve(process.cwd(), a.trace)), { recursive: true });
     writeFileSync(resolve(process.cwd(), a.trace), `${JSON.stringify(trace, null, 2)}\n`);
     console.log(`trace:   ${a.trace}`);
+  }
+
+  if (typeof a.compare === "string") {
+    const otherPath = resolve(process.cwd(), a.compare);
+    const otherText = readFileSync(otherPath, "utf8");
+    const other = JSON.parse(otherText);
+    const comparison = compareDecisionTraces(trace, other);
+    const decisionOf = (v) => (typeof v === "string" ? v : v?.decision ?? null);
+    const record = {
+      spec: "CG-HANDOVER-TRACE-COMPARE/1",
+      handover_id: trace.handover_id,
+      left: {
+        origin: typeof a.trace === "string" ? a.trace : "generated trace",
+        trace_digest: trace.trace_digest,
+        decision_before: decisionOf(trace.decision_before),
+        decision_after: decisionOf(trace.decision_after),
+        mover: trace.mover ?? null,
+      },
+      right: {
+        origin: typeof a["compare-url"] === "string" ? a["compare-url"] : a.compare,
+        trace_sha256: `sha256:${createHash("sha256").update(Buffer.from(otherText, "utf8")).digest("hex")}`,
+        trace_digest: other.trace_digest ?? null,
+        decision_before: decisionOf(other.decision_before),
+        decision_after: decisionOf(other.decision_after),
+        mover: other.mover ?? null,
+      },
+      rows: comparison.rows,
+      verdict: comparison.verdict,
+      note: comparison.note,
+      boundary:
+        "comparison of two published traces; the right-hand trace is quoted with its source URL and byte digest, not adopted or endorsed, and no partnership, funding or external adoption is claimed",
+    };
+    if (typeof a["compare-out"] === "string") {
+      mkdirSync(dirname(resolve(process.cwd(), a["compare-out"])), { recursive: true });
+      writeFileSync(resolve(process.cwd(), a["compare-out"]), `${JSON.stringify(record, null, 2)}\n`);
+      console.log(`compare: ${a["compare-out"]} (${record.verdict})`);
+    } else {
+      process.stdout.write(`${JSON.stringify(record, null, 2)}\n`);
+    }
   }
 
   if (typeof a["trace-html"] === "string") {
