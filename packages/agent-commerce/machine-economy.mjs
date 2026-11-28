@@ -228,6 +228,9 @@ export function verifyEvmSettlementReceipt(input = {}) {
   const parsed = parseX402Challenge({ challenge });
   const accept = isObj(input.accept) ? input.accept : parsed.accepts.find((a) => a.network === input.network) ?? parsed.accepts[0] ?? {};
   const issues = parsed.verdict === "PARSED" ? [] : ["INVALID_CHALLENGE"];
+  // With several accepts and no selector, the receipt could be bound to the
+  // wrong one; that is a named refusal, not a best guess.
+  if (!isObj(input.accept) && parsed.accepts.length > 1 && !input.network) issues.push("ACCEPT_AMBIGUOUS");
   if (input.chainId === undefined || input.chainId === null) {
     issues.push("MISSING_CHAIN_ID");
   } else if (accept.chainId === undefined || accept.chainId === null) {
@@ -274,7 +277,7 @@ export function verifyEvmSettlementReceipt(input = {}) {
 export function assessLogScanCoverage(input = {}) {
   const provider = optStr(input, "provider") ?? "unknown";
   const control = isObj(input.controlQuery) ? input.controlQuery : null;
-  const matches = control && typeof control.matches === "number" ? control.matches : null;
+  const matches = control && Number.isInteger(control.matches) && control.matches >= 0 ? control.matches : null;
   const usable = matches === null ? null : matches > 0;
   return {
     spec: MACHINE_ECONOMY_VERSION, type: "log_scan_coverage", provider, controlMatches: matches,

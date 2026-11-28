@@ -50,6 +50,7 @@ test("verifyX402Settlement fail-closed without confirmed status/proof", () => {
   assert.equal(assessLogScanCoverage({ provider: "base-rpc", controlQuery: { blocks: 50, matches: 0 } }).verdict, "FALSE_CLEAN");
   assert.equal(assessLogScanCoverage({ provider: "base-rpc", controlQuery: { blocks: 50, matches: 2 } }).verdict, "USABLE");
   assert.equal(assessLogScanCoverage({}).verdict, "UNKNOWN");
+  assert.equal(assessLogScanCoverage({ controlQuery: { matches: -1 } }).verdict, "UNKNOWN");
 });
 
 test("verifyX402Settlement verifies matching confirmed evidence", () => {
@@ -86,6 +87,9 @@ test("verifyX402Settlement verifies matching confirmed evidence", () => {
   // A challenge without a chain id cannot bind the receipt.
   const unbound = { accepts: [{ network: "base", asset: "USDC", assetAddress: token, amount: "1000000", payTo }] };
   assert.ok(verifyEvmSettlementReceipt({ challenge: unbound, receipt, chainId: 8453, tokenAddress: token }).issues.includes("CHAIN_ID_UNBOUND"));
+  // Several accepts with no selector is ambiguous, not a silent first pick.
+  const twoAccepts = { accepts: [evmChallenge.accepts[0], { ...evmChallenge.accepts[0], network: "base-sepolia", chainId: 84532 }] };
+  assert.ok(verifyEvmSettlementReceipt({ challenge: twoAccepts, receipt, chainId: 8453, tokenAddress: token }).issues.includes("ACCEPT_AMBIGUOUS"));
   // Reorg depth is checked when finality is supplied, and reported when absent.
   const shallow = verifyEvmSettlementReceipt({ challenge: evmChallenge, receipt, chainId: 8453, tokenAddress: token, finality: { blockNumber: 100, headBlockNumber: 104, minConfirmations: 12 } });
   assert.equal(shallow.verdict, "UNVERIFIED");
