@@ -74,6 +74,7 @@ Digests:
 - zamback bundle `sha256:9ff930d5e074ce193a5074ddfbc491eb0dbc86bc05a15e9eba5c1560e31f3720`
 - zamback verdict `sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51`
 - zamback trace `sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474`
+- zamback fresh-rerun comparison (26874728) `sha256:115257310f05356db52c371115496de4fd9c2636fc90a4eb0fbc8f3e7e620880`
 - adctx bundle `sha256:5f3a41ab3e7004e555c31741ae4f25fe328596f34049904b18f54d7448aa4f41`
 - adctx verdict `sha256:590d7d9d6047943195a99db70182937fa23acb0f24f231f7d90e30e2bff83418`
 - adctx trace `sha256:ba3bb506e5d0003748146083f6d4b86f462775fad835c3b94b18c30142371083`
@@ -98,6 +99,15 @@ node packages/handover-observer/cli.mjs --file test/fixtures/handover/adctx-60b5
   --trace evidence/handover-observer/trace-adctx-60b51198.json \
   --trace-html evidence/handover-observer/trace-adctx-60b51198.html \
   --html evidence/handover-observer/adctx-60b51198.html
+
+# Regenerate the fresh comparison after saving Zambo's new gist trace locally.
+# The right-hand file is caller-supplied evidence; it is not adopted or endorsed.
+node packages/handover-observer/cli.mjs --file test/fixtures/handover/zamback-e2ef637d.json \
+  --read-at 2026-11-27T16:15:00.000Z \
+  --compare /tmp/zamback-fresh-trace.json \
+  --compare-left evidence/handover-observer/trace-zamback-e2ef637d.json \
+  --compare-url https://gist.github.com/zambodotdev/a4649b30c9aad8d74b030891907a082f \
+  --compare-out evidence/handover-observer/comparison-zamback-rerun-26874728.json
 
 node --test test/integrations/handover-observer.test.mjs
 ```

@@ -227,6 +227,13 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.deepEqual(freshRerun.rows.filter((r) => r.status !== "MATCH").map((r) => r.field), ["decision_after", "reason", "mover"]);
   assert.equal(freshRerun.right.decision_after, "proceed");
   assert.equal(freshRerun.right.mover, null);
+
+  // Pin the comparison file itself, not just the traces it cites. A byte edit
+  // to the record, or a stale README pin, now fails the same guard.
+  const freshBytes = readFileSync(join(evidence, "comparison-zamback-rerun-26874728.json"));
+  const freshDigest = `sha256:${createHash("sha256").update(freshBytes).digest("hex")}`;
+  assert.equal(freshDigest, "sha256:115257310f05356db52c371115496de4fd9c2636fc90a4eb0fbc8f3e7e620880");
+  assert.ok(readme.includes(`- zamback fresh-rerun comparison (26874728) \`${freshDigest}\``));
 });
 
 test("POLICY_DIVERGENT is decided by mover provenance, never by reason wording", () => {
