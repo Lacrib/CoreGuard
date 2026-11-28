@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -149,4 +150,25 @@ test("the decision trace records both decisions, the verdict digest and the move
   const other = { ...zTrace, mover: { ...zTrace.mover, index: 19, receipt_id: "00000000-0000-0000-0000-000000000000" } };
   assert.equal(compareDecisionTraces(zTrace, other).verdict, "DIVERGENT");
   assert.equal(compareDecisionTraces(zTrace, { ...zTrace, handover_id: "x" }).verdict, "INCOMPARABLE");
+
+  // Rot guard: recompute each committed trace from its own bytes, then bind it
+  // to the README pin and to the before/after decision it claims. An edit to
+  // the JSON, the README or a decision field fails here instead of drifting.
+  const evidence = join(HERE, "..", "..", "evidence", "handover-observer");
+  const readme = readFileSync(join(evidence, "README.md"), "utf8");
+  const pinned = [
+    ["trace-zamback-e2ef637d.json", "zamback", "proceed", "hold", "step", 18],
+    ["trace-adctx-60b51198.json", "adctx", "proceed", "proceed", null, null],
+  ];
+  for (const [file, label, before, after, moverKind, moverIndex] of pinned) {
+    const committed = JSON.parse(readFileSync(join(evidence, file), "utf8"));
+    const { trace_digest, ...body } = committed;
+    const recomputed = `sha256:${createHash("sha256").update(Buffer.from(canonicalJson(body), "utf8")).digest("hex")}`;
+    assert.equal(recomputed, trace_digest, `${file}: trace_digest does not recompute`);
+    assert.ok(readme.includes(`- ${label} trace \`${trace_digest}\``), `${file}: README pin is missing or stale`);
+    assert.equal(committed.decision_before.decision, before, `${file}: decision_before drifted`);
+    assert.equal(committed.decision_after.decision, after, `${file}: decision_after drifted`);
+    assert.equal(committed.mover?.kind ?? null, moverKind, `${file}: mover kind drifted`);
+    assert.equal(committed.mover?.index ?? null, moverIndex, `${file}: mover index drifted`);
+  }
 });
