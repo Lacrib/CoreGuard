@@ -81,10 +81,13 @@ ownership label: `receiver_kind: "our_own_policy"`, `receiver_note` and
 independent agent — plus a structured `mover` naming the step that moved the
 decision (index, receipt id, outcome, status), so a second receiver can compare
 traces without parsing prose. `compareDecisionTraces(left, right)` returns
-`IDENTICAL`, `DIVERGENT` or `INCOMPARABLE`: the verdict rests on the handover
-id, both decisions and the mover fingerprint, while a differing `reason` stays
-review context rather than a deciding row. A differing mover is a finding about
-two policies, not a failure of either party.
+`IDENTICAL`, `DIVERGENT`, `POLICY_DIVERGENT` or `INCOMPARABLE`: the verdict
+rests on the handover id, both decisions and the structured mover field, while a
+differing `reason` stays review context rather than a deciding row. A missing
+or null mover is `DIVERGENT` — a missing record fails loud. Two complete records
+with both movers present and different decisions are `POLICY_DIVERGENT`. The
+label is chosen from mover provenance only; prose never decides it. Neither
+label is a failure of either party.
 
 On the two records: zamback `proceed → hold` (step 18 refused, operation
 `not_checked`), adctx `proceed → proceed`. The second result matters as much as
