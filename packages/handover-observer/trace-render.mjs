@@ -116,6 +116,7 @@ export function renderTrace(trace, { generatedAt } = {}) {
 
   <section>
     <h2>Policy applied</h2>
+    <p class="warn">${esc(trace.receiver_note ?? "the receiver is a published policy, not an independent agent")}</p>
     <table>${policyRows}</table>
   </section>
 

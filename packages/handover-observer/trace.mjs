@@ -64,6 +64,11 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
     observer: verdict.observer ?? null,
     read_at: verdict.readAt ?? null,
     receiver,
+    // Who owns the policy is a field, not a footnote: the trace must never read
+    // as a third party's independent judgement.
+    receiver_kind: "our_own_policy",
+    receiver_note:
+      "the receiver is our own published policy (receiver.mjs), not an independent agent; no third party has consumed this verdict",
     policy: {
       baseline: baselinePolicy,
       after: decision.policy ?? null,

@@ -6,6 +6,8 @@
   "observer": "coreguard-observer:cli",
   "read_at": "2026-11-27T12:00:00.000Z",
   "receiver": "policy-simulation:receiver.mjs",
+  "receiver_kind": "our_own_policy",
+  "receiver_note": "the receiver is our own published policy (receiver.mjs), not an independent agent; no third party has consumed this verdict",
   "policy": {
     "baseline": "issuer_summary",
     "after": {
@@ -39,5 +41,5 @@
     "metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer",
     "steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root"
   ],
-  "trace_digest": "sha256:a34d0457c2332ac66baaf762f0bf56466297eb22bfb4f68efc55189d778a0377"
+  "trace_digest": "sha256:c1a69fd305707ba0bab5148dcfa894591b8e2fb4f4858584caec925d8170bf32"
 }

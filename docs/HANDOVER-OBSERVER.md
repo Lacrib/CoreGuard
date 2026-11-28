@@ -74,9 +74,11 @@ schema not implemented), `inconclusive` (judged, evidence insufficient).
 
 The verdict says what the record is; the trace says what a receiver did with it.
 `CG-HANDOVER-TRACE/1` records both decisions — `decision_before` from the
-issuer's summary alone, `decision_after` from the verdict — with the basis, the
-`verdict_digest`, the first named reason that moved it, and `simulated: true`
-because the receiver is a published policy, not an independent agent.
+issuer's summary alone, `decision_after` from the verdict — with the policy it
+applied, the `verdict_digest`, the first named reason that moved it, and the
+ownership label: `receiver_kind: "our_own_policy"`, `receiver_note` and
+`simulated: true`, because the receiver is our own published policy, not an
+independent agent.
 
 On the two records: zamback `proceed → hold` (step 18 refused, operation
 `not_checked`), adctx `proceed → proceed`. The second result matters as much as

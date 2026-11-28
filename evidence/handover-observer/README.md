@@ -26,14 +26,21 @@ Decision traces (`CG-HANDOVER-TRACE/1`) are in `trace-*.json` beside the verdict
 | zamback | proceed | hold | yes | step 18 refused; operation not_checked |
 | adctx | proceed | proceed | no | none |
 
+Each trace states the policy it applied (`policy.baseline: issuer_summary` for
+`decision_before`, `policy.after` for `decision_after`), the `reason` that moved
+the decision, and the `verdict_digest` it is bound to. The receiver is **our own
+published policy** — `receiver_kind: "our_own_policy"`, `simulated: true`, and a
+`receiver_note` saying no independent agent consumed the verdict. A changed
+decision is evidence about this policy, not about a third party's behaviour.
+
 Digests:
 
 - zamback bundle `sha256:9ff930d5e074ce193a5074ddfbc491eb0dbc86bc05a15e9eba5c1560e31f3720`
 - zamback verdict `sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51`
-- zamback trace `sha256:a34d0457c2332ac66baaf762f0bf56466297eb22bfb4f68efc55189d778a0377`
+- zamback trace `sha256:c1a69fd305707ba0bab5148dcfa894591b8e2fb4f4858584caec925d8170bf32`
 - adctx bundle `sha256:5f3a41ab3e7004e555c31741ae4f25fe328596f34049904b18f54d7448aa4f41`
 - adctx verdict `sha256:590d7d9d6047943195a99db70182937fa23acb0f24f231f7d90e30e2bff83418`
-- adctx trace `sha256:6c3ac774d45429f90d2a273e12d6c1680719918fc586b65704031de137bbd72e`
+- adctx trace `sha256:779311719534d940b6b125116fe0d9e420429cfdb804f697978bd4921b4836c2`
 
 Both runs also recompute `steps_digest` (newline-joined receipt ids) and the
 schema-0.4 `metadata_hash` (canonical §3.1 block), using the rules Zambo
@@ -46,12 +53,14 @@ node packages/handover-observer/cli.mjs --file test/fixtures/handover/zamback-e2
   --expected-id e2ef637d-663e-4020-bdc9-c69fbb1fa4de --read-at 2026-11-27T12:00:00.000Z \
   --out evidence/handover-observer/zamback-e2ef637d.json \
   --trace evidence/handover-observer/trace-zamback-e2ef637d.json \
+  --trace-html evidence/handover-observer/trace-zamback-e2ef637d.html \
   --html evidence/handover-observer/zamback-e2ef637d.html
 
 node packages/handover-observer/cli.mjs --file test/fixtures/handover/adctx-60b51198.json \
   --expected-id 60b51198-98fa-40c1-be0c-5566eded0feb --read-at 2026-11-27T12:00:00.000Z \
   --out evidence/handover-observer/adctx-60b51198.json \
   --trace evidence/handover-observer/trace-adctx-60b51198.json \
+  --trace-html evidence/handover-observer/trace-adctx-60b51198.html \
   --html evidence/handover-observer/adctx-60b51198.html
 
 node --test test/integrations/handover-observer.test.mjs

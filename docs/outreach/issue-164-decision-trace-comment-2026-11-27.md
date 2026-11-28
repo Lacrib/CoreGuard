@@ -27,7 +27,8 @@ The zamback trace, shortened:
   "trace_version": "CG-HANDOVER-TRACE/1",
   "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
   "verdict_digest": "sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51",
-  "trace_digest": "sha256:a34d0457c2332ac66baaf762f0bf56466297eb22bfb4f68efc55189d778a0377"
+  "trace_digest": "sha256:c1a69fd305707ba0bab5148dcfa894591b8e2fb4f4858584caec925d8170bf32",
+  "receiver_kind": "our_own_policy",
   "decision_before": {
     "decision": "proceed",
     "basis": "issuer summary only: status=accepted, receipt_checks.checked=41, not_checked=1 (listed but not interpreted)"

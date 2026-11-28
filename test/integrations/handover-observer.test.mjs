@@ -127,6 +127,8 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.equal(zTrace.changed, true);
   assert.match(zTrace.reason, /step 18/);
   assert.equal(zTrace.simulated, true);
+  assert.equal(zTrace.receiver_kind, "our_own_policy");
+  assert.match(zTrace.receiver_note, /not an independent agent/);
 
   const a = verifyHandover(ADCTX, OBSERVER);
   const aTrace = buildDecisionTrace(a, decide(a));
