@@ -139,26 +139,20 @@ function findMover(verdict, after) {
 
 /**
  * compareDecisionTraces — line-by-line comparison of two receiver traces.
- * The verdict rests on the handover id, both decisions and the mover
- * fingerprint. The reason is kept as review context, not as a deciding row:
- * two receivers can describe the same mover in different words. Verdict digests
- * are not compared either, because each binds a verdict to its own read time and
+ * The verdict rests on the handover id, both decisions and the structured mover
+ * field. `reason` is review context only: it never decides the verdict label,
+ * and no mover is inferred from its wording. A missing mover stays DIVERGENT
+ * (a missing record fails loud); two complete records with both movers present
+ * and different decisions are POLICY_DIVERGENT. Verdict digests are not
+ * compared either, because each binds a verdict to its own read time and
  * observer; a reader recomputes it from the report instead.
  */
 export function compareDecisionTraces(left, right) {
   if (!left || typeof left !== "object") throw new TypeError("compareDecisionTraces requires a left trace");
   if (!right || typeof right !== "object") throw new TypeError("compareDecisionTraces requires a right trace");
   const decisionOf = (v) => (typeof v === "string" ? v : v?.decision ?? null);
-  const moverOf = (t) => {
-    if (t.mover) return t.mover;
-    const reason = typeof t.reason === "string" ? t.reason : "";
-    const m = reason.match(/^step\s*\[?(\d+)\]?\s*\(([^)]+)\)/);
-    if (m) return { kind: "step", index: Number(m[1]), receipt_id: m[2].trim() };
-    if (/steps_digest/.test(reason)) return { kind: "commitment", scope: "steps_digest" };
-    if (/metadata_hash/.test(reason)) return { kind: "commitment", scope: "metadata_hash" };
-    if (/merkle/i.test(reason)) return { kind: "commitment", scope: "merkle_root" };
-    return reason ? { kind: "verdict" } : null;
-  };
+  const hasMoverField = (t) => Object.prototype.hasOwnProperty.call(t, "mover");
+  const moverOf = (t) => (hasMoverField(t) && t.mover && typeof t.mover === "object" ? t.mover : null);
   const fingerprint = (m) => (m ? [m.kind, m.scope ?? m.index ?? "", m.receipt_id ?? ""].join(":") : null);
   const row = (field, a, b) => ({
     field,
@@ -174,15 +168,27 @@ export function compareDecisionTraces(left, right) {
     row("mover", fingerprint(moverOf(left)), fingerprint(moverOf(right))),
   ];
   const handoverAgrees = rows[0].status === "MATCH";
-  // `reason` is context: wording differences alone do not make a comparison
-  // DIVERGENT. The mover fingerprint does, because it names what moved.
   const divergent = rows.slice(1).some((r) => r.field !== "reason" && r.status !== "MATCH");
+  // Mover provenance only. Null or an absent mover field is a missing record,
+  // not a policy disagreement. Reason wording is never consulted here.
+  const bothMoversPresent = moverOf(left) !== null && moverOf(right) !== null;
+  const complete = (t) => hasMoverField(t)
+    && typeof t.changed === "boolean"
+    && decisionOf(t.decision_after) !== null;
+  const bothComplete = complete(left) && complete(right);
+  const decisionsDiffer = rows.find((r) => r.field === "decision_after").status !== "MATCH";
+  const verdict = !handoverAgrees ? "INCOMPARABLE"
+    : !divergent ? "IDENTICAL"
+      : !bothMoversPresent ? "DIVERGENT"
+        : bothComplete && decisionsDiffer ? "POLICY_DIVERGENT"
+          : "DIVERGENT";
   return {
     spec: TRACE_VERSION,
     type: "receiver_trace_comparison",
     rows,
-    verdict: !handoverAgrees ? "INCOMPARABLE" : divergent ? "DIVERGENT" : "IDENTICAL",
+    verdict,
+    basis: "mover provenance only; reason wording never decides the label",
     note: "verdict_digest is not compared: it binds a verdict to its read time and observer; recompute each digest from its report instead.",
-    boundary: "A DIVERGENT row is a finding about two policies on the same record, not a failure of either party.",
+    boundary: "DIVERGENT means a missing mover record; POLICY_DIVERGENT means two complete records whose policies disagreed. Neither is a failure of either party.",
   };
 }

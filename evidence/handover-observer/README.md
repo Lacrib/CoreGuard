@@ -49,10 +49,14 @@ Each trace states the policy it applied (`policy.baseline: issuer_summary` for
 the decision, a structured `mover` (step index, receipt id, outcome, status) and
 the `verdict_digest` it is bound to. `compareDecisionTraces(left, right)` in
 `packages/handover-observer/trace.mjs` compares two traces line by line and
-returns `IDENTICAL`, `DIVERGENT` or `INCOMPARABLE`. The verdict rests on the
-handover id, both decisions and the mover fingerprint; the `reason` row is
-review context, so different wording alone stays `IDENTICAL`. A different mover
-is a finding about two policies, not a failure of either receiver. The receiver is **our own
+returns `IDENTICAL`, `DIVERGENT`, `POLICY_DIVERGENT` or `INCOMPARABLE`. The
+verdict rests on the handover id, both decisions and the structured mover field;
+the `reason` row is review context, so different wording alone stays `IDENTICAL`.
+A missing or null mover stays `DIVERGENT`, including the rerun below: one side
+records no mover because its decision never changed. `POLICY_DIVERGENT` is the
+other case — both movers present, both records complete, decisions still apart
+because the policies differ. The label is decided by mover provenance only;
+reason wording never feeds it. Neither label is a failure of either receiver. The receiver is **our own
 published policy** — `receiver_kind: "our_own_policy"`, `simulated: true`, and a
 `receiver_note` saying no independent agent consumed the verdict. A changed
 decision is evidence about this policy, not about a third party's behaviour.

@@ -2,13 +2,13 @@
   "schema": "CG-NUMBERS/1",
   "generatedBy": "scripts/public-numbers.mjs",
   "generatedFrom": "docs/state-snapshot.json",
-  "measuredAtUtc": "2026-11-28T17:01:29Z",
-  "measuredOnCommit": "1c39e8d007d31273a74cf9c9f82ce864f7f70a71",
+  "measuredAtUtc": "2026-11-28T18:16:21Z",
+  "measuredOnCommit": "13ad3286ead52d6fc81b801eeef1e9a4113113b3",
   "metrics": [
     {
       "id": "tests",
       "label": "Tests (full suite, machine-pinned)",
-      "value": 2315,
+      "value": 2316,
       "unit": "tests",
       "source": "docs/state-snapshot.json#testsTotal",
       "note": "Pass count of the last green `npm test`; the suite asserts this number."
@@ -56,7 +56,7 @@
     {
       "id": "commits-ahead",
       "label": "Commits ahead of v0.6.0",
-      "value": 682,
+      "value": 684,
       "unit": "commits",
       "source": "docs/state-snapshot.json#commitsAheadOfV060",
       "note": "History depth, not a quality signal."

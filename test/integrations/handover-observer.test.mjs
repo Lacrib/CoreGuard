@@ -164,7 +164,9 @@ test("the decision trace records both decisions, the verdict digest and the move
   // A different mover still diverges, and a different handover cannot compare.
   const other = { ...zTrace, mover: { ...zTrace.mover, index: 19, receipt_id: "00000000-0000-0000-0000-000000000000" } };
   assert.equal(compareDecisionTraces(zTrace, other).verdict, "DIVERGENT");
-  assert.equal(compareDecisionTraces(zTrace, { ...zTrace, decision_after: { decision: "proceed", reasons: [] } }).verdict, "DIVERGENT");
+  const policySplit = compareDecisionTraces(zTrace, { ...zTrace, decision_after: { decision: "proceed", reasons: [] } });
+  assert.equal(policySplit.verdict, "POLICY_DIVERGENT");
+  assert.match(policySplit.basis, /mover provenance only/);
   assert.equal(compareDecisionTraces(zTrace, { ...zTrace, handover_id: "x" }).verdict, "INCOMPARABLE");
 
   // Rot guard: recompute each committed trace from its own bytes, then bind it
@@ -210,4 +212,45 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.equal(rerun.right.decision_after, "proceed");
   assert.equal(rerun.right.mover, null);
   assert.match(rerun.right.trace_sha256, /^sha256:[0-9a-f]{64}$/);
+});
+
+test("POLICY_DIVERGENT is decided by mover provenance, never by reason wording", () => {
+  const v = verifyHandover(ZAMBACk, OBSERVER);
+  const zTrace = buildDecisionTrace(v, decide(v));
+  const policyRight = {
+    ...zTrace,
+    decision_after: { decision: "proceed", reasons: [] },
+    reason: null,
+  };
+  const split = compareDecisionTraces(zTrace, policyRight);
+  assert.equal(split.verdict, "POLICY_DIVERGENT");
+  assert.equal(split.rows.find((r) => r.field === "mover").status, "MATCH");
+  assert.equal(split.rows.find((r) => r.field === "decision_after").status, "DIFF");
+
+  // Prose that names a mover must not create or change the label.
+  const noisy = compareDecisionTraces(
+    { ...zTrace, reason: "steps_digest mismatch" },
+    { ...policyRight, reason: "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) refused" },
+  );
+  assert.equal(noisy.verdict, "POLICY_DIVERGENT");
+  assert.equal(noisy.rows.find((r) => r.field === "reason").status, "DIFF");
+
+  // The gist case: one complete record and one proceed/null/null record. A null
+  // mover is a missing record, not a policy disagreement, however the prose reads.
+  const rambo = {
+    ...zTrace,
+    decision_after: { decision: "proceed", reasons: [] },
+    changed: false,
+    mover: null,
+    reason: null,
+  };
+  assert.equal(compareDecisionTraces(zTrace, rambo).verdict, "DIVERGENT");
+  assert.equal(compareDecisionTraces(zTrace, { ...rambo, reason: "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) refused" }).verdict, "DIVERGENT");
+
+  // An absent mover field with a reason that looks like one is still incomplete.
+  const incomplete = { ...zTrace };
+  delete incomplete.mover;
+  const incompleteCmp = compareDecisionTraces(zTrace, incomplete);
+  assert.equal(incompleteCmp.rows.find((r) => r.field === "mover").status, "ONE_SIDED");
+  assert.equal(incompleteCmp.verdict, "DIVERGENT");
 });
