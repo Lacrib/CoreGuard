@@ -276,3 +276,44 @@ test("POLICY_DIVERGENT is decided by mover provenance, never by reason wording",
   assert.equal(incompleteCmp.rows.find((r) => r.field === "mover").status, "ONE_SIDED");
   assert.equal(incompleteCmp.verdict, "DIVERGENT");
 });
+
+test("identical reason wording with different movers still splits on the mover", () => {
+  const v = verifyHandover(ZAMBACk, OBSERVER);
+  const left = buildDecisionTrace(v, decide(v));
+
+  // The trap this row exists for: the right trace carries the left's reason
+  // string byte for byte, so a comparator that read prose would see agreement.
+  // Its structured mover is a different record entirely (the steps_digest
+  // commitment, in findMover's own output shape) and its policy proceeds.
+  const right = {
+    ...left,
+    decision_after: { decision: "proceed", reasons: [left.reason] },
+    reason: left.reason,
+    changed: true,
+    mover: {
+      kind: "commitment",
+      scope: "steps_digest",
+      index: null,
+      receipt_id: null,
+      outcome: v.outcome,
+      status: v.handover?.status ?? null,
+      reason: left.reason,
+    },
+  };
+  const cmp = compareDecisionTraces(left, right);
+
+  // Assertion 1: the label follows the structured mover field alone.
+  // Identical wording does not force agreement; the mover split decides.
+  assert.equal(cmp.rows.find((r) => r.field === "reason").status, "MATCH");
+  assert.equal(cmp.rows.find((r) => r.field === "mover").status, "DIFF");
+  assert.equal(cmp.verdict, "POLICY_DIVERGENT");
+
+  // Assertion 2: the output carries its provenance basis, verbatim.
+  assert.equal(cmp.basis, "mover provenance only; reason wording never decides the label");
+
+  // Control: reword the right reason and change nothing else; the label
+  // does not move. Wording is inert in both directions.
+  const reworded = compareDecisionTraces(left, { ...right, reason: "a differently worded summary of the same record" });
+  assert.equal(reworded.rows.find((r) => r.field === "reason").status, "DIFF");
+  assert.equal(reworded.verdict, "POLICY_DIVERGENT");
+});
