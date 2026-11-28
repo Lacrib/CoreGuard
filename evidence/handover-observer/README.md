@@ -44,6 +44,14 @@ work product. The adctx pair was reported `IDENTICAL` end to end in the same
 run; that trace was not published as a file, so no comparison file for it is
 claimed here.
 
+The fresh rerun Zambo posted after #170 is committed as
+`comparison-zamback-rerun-26874728.json`. It was generated with the comparator at
+merge `26874728` against the same committed left trace and his new right-hand
+trace (`sha256:e033e856c0e8492695808bc948c59aafe8be34ab26b415d621408a9b338f2720`,
+source URL in the file). It still returns `DIVERGENT`: `decision_after` is the
+only `DIFF` row and his side records no mover. The record carries the `basis`
+line, so reason wording cannot be mistaken for the thing that chose the label.
+
 Each trace states the policy it applied (`policy.baseline: issuer_summary` for
 `decision_before`, `policy.after` for `decision_after`), the `reason` that moved
 the decision, a structured `mover` (step index, receipt id, outcome, status) and

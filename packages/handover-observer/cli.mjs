@@ -155,6 +155,7 @@ async function main() {
       },
       rows: comparison.rows,
       verdict: comparison.verdict,
+      basis: comparison.basis,
       note: comparison.note,
       boundary:
         "comparison of two published traces; the right-hand trace is quoted with its source URL and byte digest, not adopted or endorsed, and no partnership, funding or external adoption is claimed",
