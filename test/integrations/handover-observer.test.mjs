@@ -33,6 +33,15 @@ test("the 41-step handover recomputes from its own bytes", () => {
   assert.equal(v.workflowReceipt.metadataHash.matched, true);
   assert.ok(!v.notChecked.some((n) => n.scope === "steps_digest" || n.scope === "workflow-close metadata_hash"));
   assert.equal(v.checks.filter((c) => !c.ok).length, 0);
+
+  // A wrong declared steps_digest must fail the outcome itself, not just add a
+  // failed check next to a `verified` record: decide() reads the outcome only.
+  const drifted = JSON.parse(ZAMBACk);
+  drifted.steps_digest = `sha256:${"0".repeat(64)}`;
+  const dv = verifyHandover(JSON.stringify(drifted), OBSERVER);
+  assert.equal(dv.checks.find((c) => c.id.includes("steps_digest"))?.ok, false);
+  assert.equal(dv.outcome, "verification_failed");
+  assert.equal(decide(dv).decision, "reject");
 });
 
 test("a refused step keeps its verified receipt bytes and its not_checked operation", () => {
@@ -190,4 +199,15 @@ test("the decision trace records both decisions, the verdict digest and the move
   assert.deepEqual(comparison.rows.filter((r) => r.status !== "MATCH").map((r) => r.field), ["reason", "mover"]);
   assert.equal(comparison.left.mover.index, 18);
   assert.match(comparison.right.trace_sha256, /^sha256:[0-9a-f]{64}$/);
+
+  // The rerun after #161/#162 keeps one disagreement, and it is a policy one:
+  // the commitment layer now matches, our receiver holds on step 18, his proceeds.
+  const rerun = JSON.parse(readFileSync(join(evidence, "comparison-zamback-rerun-2026-11-28.json"), "utf8"));
+  assert.equal(rerun.spec, "CG-HANDOVER-TRACE-COMPARE/1");
+  assert.equal(rerun.left.trace_digest, ourTrace.trace_digest);
+  assert.equal(rerun.verdict, "DIVERGENT");
+  assert.deepEqual(rerun.rows.filter((r) => r.status !== "MATCH").map((r) => r.field), ["decision_after", "reason", "mover"]);
+  assert.equal(rerun.right.decision_after, "proceed");
+  assert.equal(rerun.right.mover, null);
+  assert.match(rerun.right.trace_sha256, /^sha256:[0-9a-f]{64}$/);
 });

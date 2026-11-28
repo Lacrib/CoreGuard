@@ -32,7 +32,17 @@ agree on the handover, `decision_before` and `decision_after`; they differ on
 `reason` and `mover`, because that trace held on `steps_digest` before the
 preimage rule was published while ours holds on step 18. The right-hand trace is
 quoted with its source URL and byte digest, not adopted or endorsed; regenerate
-with the `--compare`, `--compare-url` and `--compare-out` CLI flags.
+with the `--compare`, `--compare-left`, `--compare-url` and `--compare-out` CLI
+flags; `--compare-left` pins the comparison to the committed trace rather than a
+freshly rebuilt one.
+
+The rerun after the #161/#162 rules is committed as
+`comparison-zamback-rerun-2026-11-28.json`: the commitment-layer disagreement
+is gone, and one difference remains — our receiver holds on step 18
+(`requireAllStepsSuccessful`), his gate 3 proceeds carrying it as not accepted
+work product. The adctx pair was reported `IDENTICAL` end to end in the same
+run; that trace was not published as a file, so no comparison file for it is
+claimed here.
 
 Each trace states the policy it applied (`policy.baseline: issuer_summary` for
 `decision_before`, `policy.after` for `decision_after`), the `reason` that moved

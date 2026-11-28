@@ -256,6 +256,18 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
     declaredNotChecked.length ? { entries: declaredNotChecked.length } : undefined,
   );
 
+  // The preimage check is appended before the outcome is computed. Appending it
+  // afterwards would let a steps_digest mismatch fail a check while the record
+  // still reported `verified` — and decide() trusts the outcome.
+  if (typeof bundle.steps_digest === "string") {
+    add(
+      "steps_digest matches the published preimage rule (newline-joined receipt ids)",
+      stepsDigestOf(bundle) === normalizeDigest(bundle.steps_digest),
+      { declared: normalizeDigest(bundle.steps_digest), computed: stepsDigestOf(bundle) },
+    );
+    notEstablished.push("steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root");
+  }
+
   const failed = checks.filter((c) => !c.ok);
   const outcome = failed.length > 0 || !receiptsOk ? "verification_failed" : "verified";
 
@@ -269,15 +281,6 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
   } else {
     notEstablished.push("metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer");
   }
-  if (typeof bundle.steps_digest === "string") {
-    add(
-      "steps_digest matches the published preimage rule (newline-joined receipt ids)",
-      stepsDigestOf(bundle) === normalizeDigest(bundle.steps_digest),
-      { declared: normalizeDigest(bundle.steps_digest), computed: stepsDigestOf(bundle) },
-    );
-    notEstablished.push("steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root");
-  }
-
   return finalize({
     observer,
     readAt,

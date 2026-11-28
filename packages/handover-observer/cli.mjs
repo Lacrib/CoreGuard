@@ -122,17 +122,28 @@ async function main() {
     const otherPath = resolve(process.cwd(), a.compare);
     const otherText = readFileSync(otherPath, "utf8");
     const other = JSON.parse(otherText);
-    const comparison = compareDecisionTraces(trace, other);
+    // Compare a committed trace when asked: rebuilding one is deterministic only
+    // for the same flags, and a comparison must bind to the record it cites.
+    const left =
+      typeof a["compare-left"] === "string"
+        ? JSON.parse(readFileSync(resolve(process.cwd(), a["compare-left"]), "utf8"))
+        : trace;
+    const comparison = compareDecisionTraces(left, other);
     const decisionOf = (v) => (typeof v === "string" ? v : v?.decision ?? null);
     const record = {
       spec: "CG-HANDOVER-TRACE-COMPARE/1",
       handover_id: trace.handover_id,
       left: {
-        origin: typeof a.trace === "string" ? a.trace : "generated trace",
-        trace_digest: trace.trace_digest,
-        decision_before: decisionOf(trace.decision_before),
-        decision_after: decisionOf(trace.decision_after),
-        mover: trace.mover ?? null,
+        origin:
+          typeof a["compare-left"] === "string"
+            ? a["compare-left"]
+            : typeof a.trace === "string"
+              ? a.trace
+              : "generated trace",
+        trace_digest: left.trace_digest,
+        decision_before: decisionOf(left.decision_before),
+        decision_after: decisionOf(left.decision_after),
+        mover: left.mover ?? null,
       },
       right: {
         origin: typeof a["compare-url"] === "string" ? a["compare-url"] : a.compare,
