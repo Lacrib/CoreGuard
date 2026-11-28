@@ -1,7 +1,7 @@
 {
   "trace_version": "CG-HANDOVER-TRACE/1",
   "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
-  "verdict_digest": "sha256:35b281ba8680a84b082ef93cbf62aba12a8d1e5a6d1ba8c0d359f277a484fd67",
+  "verdict_digest": "sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51",
   "verdict_outcome": "verified",
   "observer": "coreguard-observer:cli",
   "read_at": "2026-11-27T12:00:00.000Z",
@@ -35,7 +35,9 @@
     "a changed decision is evidence about this policy, not about a third party's behaviour",
     "issuer identity: the bundle publishes no pinned signing key",
     "outside timestamp: no independent time source is consulted",
-    "result correctness: a matching digest says the record is unchanged, not that the work was right"
+    "result correctness: a matching digest says the record is unchanged, not that the work was right",
+    "metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer",
+    "steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root"
   ],
-  "trace_digest": "sha256:72d6296063436d225f00699187cb51c9ad21668c0e76aa361881c754542a997b"
+  "trace_digest": "sha256:a34d0457c2332ac66baaf762f0bf56466297eb22bfb4f68efc55189d778a0377"
 }

@@ -106,14 +106,14 @@
 
   <section>
     <h2>Content address</h2>
-    <div class="digest"><span>Verdict digest</span><code>sha256:b78c0021bf1aa5c593625a0bc3b83cd855270f01a1a46cdf7a08358853e3acb8</code></div>
-    <div class="digest"><span>Trace digest</span><code>sha256:d648fe6d81340aa27ed0ad83e9393444d655821b61cdac06b147f13270341768</code></div>
+    <div class="digest"><span>Verdict digest</span><code>sha256:590d7d9d6047943195a99db70182937fa23acb0f24f231f7d90e30e2bff83418</code></div>
+    <div class="digest"><span>Trace digest</span><code>sha256:6c3ac774d45429f90d2a273e12d6c1680719918fc586b65704031de137bbd72e</code></div>
     <p class="warn">Recompute the trace digest from the JSON. This page can be copied or edited; recomputation is the check, and there is no issuer signature to trust.</p>
   </section>
 
   <section>
     <h2>Limits carried into the decision</h2>
-    <ul><li>the receiver is a published policy, not an independent agent</li><li>decision_before reads the issuer summary and does not recompute the record</li><li>a changed decision is evidence about this policy, not about a third party&#39;s behaviour</li><li>issuer identity: the bundle publishes no pinned signing key</li><li>outside timestamp: no independent time source is consulted</li><li>result correctness: a matching digest says the record is unchanged, not that the work was right</li></ul>
+    <ul><li>the receiver is a published policy, not an independent agent</li><li>decision_before reads the issuer summary and does not recompute the record</li><li>a changed decision is evidence about this policy, not about a third party&#39;s behaviour</li><li>issuer identity: the bundle publishes no pinned signing key</li><li>outside timestamp: no independent time source is consulted</li><li>result correctness: a matching digest says the record is unchanged, not that the work was right</li><li>metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer</li><li>steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root</li></ul>
   </section>
 
   <footer>

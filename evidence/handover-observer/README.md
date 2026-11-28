@@ -29,11 +29,11 @@ Decision traces (`CG-HANDOVER-TRACE/1`) are in `trace-*.json` beside the verdict
 Digests:
 
 - zamback bundle `sha256:9ff930d5e074ce193a5074ddfbc491eb0dbc86bc05a15e9eba5c1560e31f3720`
-- zamback verdict `sha256:35b281ba8680a84b082ef93cbf62aba12a8d1e5a6d1ba8c0d359f277a484fd67`
-- zamback trace `sha256:72d6296063436d2…` (full value in the JSON)
+- zamback verdict `sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51`
+- zamback trace `sha256:a34d0457c2332ac66baaf762f0bf56466297eb22bfb4f68efc55189d778a0377`
 - adctx bundle `sha256:5f3a41ab3e7004e555c31741ae4f25fe328596f34049904b18f54d7448aa4f41`
-- adctx verdict `sha256:b78c0021bf1aa5c593625a0bc3b83cd855270f01a1a46cdf7a08358853e3acb8`
-- adctx trace `sha256:d648fe6d81340aa…` (full value in the JSON)
+- adctx verdict `sha256:590d7d9d6047943195a99db70182937fa23acb0f24f231f7d90e30e2bff83418`
+- adctx trace `sha256:6c3ac774d45429f90d2a273e12d6c1680719918fc586b65704031de137bbd72e`
 
 Both runs also recompute `steps_digest` (newline-joined receipt ids) and the
 schema-0.4 `metadata_hash` (canonical §3.1 block), using the rules Zambo
