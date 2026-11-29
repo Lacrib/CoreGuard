@@ -218,12 +218,43 @@ neither. A rewind and a fast-forward compare alike here, which is the honest
 reading of an offline check — the ancestry question belongs to whoever holds the
 history, not to the verifier.
 
+### Citing a corpus
+
+A pin says which bytes a verifier ran. A *citation* is the other half: a claim
+about those bytes made in a document, and it is checkable only if it names four
+things — `corpus`, `algorithm`, `digest`, `scope`. Two corpora in the SEP #329
+thread are hashed under two different rules: whole-file SHA-256 (`sha256-file`),
+and the manifest style — SHA-256 over `path + NUL + per-file sha256 + LF` sorted
+by path (`manifest-path-nul-sha256`). The same corpus under the two rules
+produces two different strings, so a citation that omits the algorithm is a
+string and not evidence, and comparing across the two rules is refused rather
+than converted.
+
+`CG-CITE/1` (`citationVerdict`, same module) returns exactly one relation:
+
+| Relation | Meaning |
+|---|---|
+| `identified` | corpus, algorithm, digest and scope agree |
+| `algorithm-missing` | the citation names no algorithm |
+| `algorithm-unknown` | the algorithm is not one this build compares |
+| `unknown-corpus` | the corpus is not in the registry supplied |
+| `algorithm-mismatch` | the corpus is defined under another rule |
+| `malformed-digest` | not 64 hex characters after normalization |
+| `digest-mismatch` | the registered digest differs |
+| `scope-mismatch` | a scoped digest cited without its scope |
+
+Only `identified` is a pass, and it says the citation identifies its corpus —
+never that the corpus is correct, complete or endorsed. Stated limit: this
+fetches nothing and recomputes nothing; it decides whether a citation names
+something a reader can look up, which is the question a cross-citation gets
+wrong.
+
 That is the whole annex surface we would argue for. A corpus contribution is
 useful only if it keeps the same discipline: fixed bytes, manifest-locked,
 replayable with one command, negatives included, and a version pin, so a
 divergence is reproducible rather than anecdotal. A refresh rule is useful in
-the same way only if it can be run: the table above is a module with tests, not
-a paragraph a reviewer has to interpret.
+the same way only if it can be run: the tables above are modules with tests, not
+paragraphs a reviewer has to interpret.
 
 ## Boundary
 

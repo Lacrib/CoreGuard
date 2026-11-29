@@ -28,7 +28,12 @@ import {
   CORPUS_PIN_SCHEMA,
   CORPUS_PIN_DATA_FIELDS,
   CORPUS_PIN_RELATIONS,
+  CORPUS_CITATION_SCHEMA,
+  CORPUS_CITATION_RELATIONS,
+  CORPUS_DIGEST_ALGORITHMS,
+  citationVerdict,
   compareCorpusPin,
+  formatCitationVerdict,
   formatCorpusPinVerdict,
   isPinnedDigest,
   pinDigest,
@@ -174,4 +179,90 @@ test("every verdict prints its limit: bytes, not history", () => {
   assert.ok(verdict.limits.some((limit) => /descends/.test(limit)));
   assert.ok(verdict.limits.some((limit) => /network/i.test(limit)));
   assert.equal(Object.isFrozen(verdict), true);
+});
+
+// ── CG-CITE/1 ──
+//
+// The two corpora here are the ones the SEP #329 thread actually contains, and
+// they are hashed under two different rules. Every value below is QUOTED from
+// that thread and its public records — this tree vendors neither corpus.
+
+const DIVERGENCE_CORPUS = Object.freeze({
+  id: "verifier-divergence-corpus",
+  algorithm: "sha256-file",
+  digest: "0c5174620a193e172937fe278ea84cbc14d89129d1d58c2503020c6cb9600a04",
+  scope: null,
+  source: "Zenodo DOI 10.5281/zenodo.24618874, head cf47361 (quoted from SEP #329)",
+});
+
+const AER1_CORPUS = Object.freeze({
+  id: "aer1-kit-corpus",
+  algorithm: "manifest-path-nul-sha256",
+  digest: "4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  scope: "draft-zambo-aer1-26",
+  source: "zambo.dev/aer1/corpus.json, evaluated_set_digest cited by scope (quoted from SEP #329)",
+});
+
+const REGISTRY = Object.freeze([DIVERGENCE_CORPUS, AER1_CORPUS]);
+
+const citationOf = (corpus, overrides = {}) => ({ corpus: corpus.id, algorithm: corpus.algorithm, digest: corpus.digest, scope: corpus.scope, ...overrides });
+
+test("both real citations are identified, each by its own corpus and algorithm", () => {
+  assert.equal(CORPUS_CITATION_SCHEMA, "CG-CITE/1");
+  assert.deepEqual([...CORPUS_DIGEST_ALGORITHMS], ["sha256-file", "manifest-path-nul-sha256"]);
+  assert.ok(CORPUS_CITATION_RELATIONS.includes("algorithm-mismatch"));
+
+  const divergence = citationVerdict(citationOf(DIVERGENCE_CORPUS), REGISTRY);
+  assert.equal(divergence.relation, "identified");
+  assert.equal(divergence.identified, true);
+  assert.equal(divergence.citation.algorithm, "sha256-file");
+
+  const aer1 = citationVerdict(citationOf(AER1_CORPUS), REGISTRY);
+  assert.equal(aer1.relation, "identified");
+  assert.equal(aer1.citation.scope, "draft-zambo-aer1-26");
+  assert.match(formatCitationVerdict(aer1), /manifest-path-nul-sha256/);
+});
+
+test("control: a digest quoted under another corpus's algorithm is refused, not compared", () => {
+  // The exact cross-citation the thread warns about: same string shape, two rules.
+  const crossed = citationVerdict(citationOf(AER1_CORPUS, { algorithm: "sha256-file" }), REGISTRY);
+  assert.equal(crossed.relation, "algorithm-mismatch");
+  assert.equal(crossed.identified, false);
+  assert.ok(crossed.reasons.some((reason) => reason.includes("not convertible")));
+
+  const swapped = citationVerdict(
+    { corpus: AER1_CORPUS.id, algorithm: AER1_CORPUS.algorithm, digest: DIVERGENCE_CORPUS.digest, scope: AER1_CORPUS.scope },
+    REGISTRY,
+  );
+  assert.equal(swapped.relation, "digest-mismatch");
+  assert.equal(swapped.identified, false);
+});
+
+test("control: a citation without an algorithm is not identified", () => {
+  const bare = citationVerdict({ corpus: AER1_CORPUS.id, digest: AER1_CORPUS.digest }, REGISTRY);
+  assert.equal(bare.relation, "algorithm-missing");
+  assert.equal(bare.identified, false);
+  assert.equal(bare.citation.algorithm, null);
+
+  const foreign = citationVerdict(citationOf(AER1_CORPUS, { algorithm: "blake3-256" }), REGISTRY);
+  assert.equal(foreign.relation, "algorithm-unknown");
+});
+
+test("control: an unknown corpus is never a pass, and a malformed digest is named", () => {
+  const unknown = citationVerdict({ corpus: "some-other-corpus", algorithm: "sha256-file", digest: DIVERGENCE_CORPUS.digest }, REGISTRY);
+  assert.equal(unknown.relation, "unknown-corpus");
+  assert.equal(unknown.identified, false);
+  assert.equal(unknown.registered, null);
+
+  const malformed = citationVerdict(citationOf(DIVERGENCE_CORPUS, { digest: "abc123" }), REGISTRY);
+  assert.equal(malformed.relation, "malformed-digest");
+  assert.equal(malformed.identified, false);
+});
+
+test("control: a scoped digest cited without its scope does not identify what was checked", () => {
+  const unscoped = citationVerdict(citationOf(AER1_CORPUS, { scope: null }), REGISTRY);
+  assert.equal(unscoped.relation, "scope-mismatch");
+  assert.equal(unscoped.identified, false);
+  assert.ok(unscoped.reasons.some((reason) => reason.includes("draft-zambo-aer1-26")));
+  assert.ok(unscoped.limits.some((limit) => /never that the corpus is correct/.test(limit)));
 });

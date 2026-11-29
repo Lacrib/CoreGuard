@@ -25,6 +25,10 @@
  * descends from the pinned one, because that requires a history this module
  * never fetches. A rewind and a fast-forward look the same here, on purpose.
  *
+ * The same discipline one level up is CG-CITE/1, below: a pin identifies bytes,
+ * and a *citation* of those bytes identifies a corpus, an algorithm and a scope.
+ * A digest quoted without its algorithm is a string, not evidence.
+ *
  * No network, no clock, no filesystem in this module.
  */
 
@@ -203,5 +207,148 @@ export function formatCorpusPinVerdict(verdict) {
     `  pin       ${verdict.pinnedDigest ?? "unreadable"}`,
     `  observed  ${verdict.observedDigest ?? "unreadable"}`,
     `  action    ${verdict.action}${verdict.requiresReplay ? " (replay evidence required)" : ""}`,
+  ].join("\n");
+}
+
+// ── CG-CITE/1 — a citation names its corpus, its algorithm and its scope ──
+
+export const CORPUS_CITATION_SCHEMA = "CG-CITE/1";
+
+/**
+ * Digest algorithms this build can tell apart, and they are not interchangeable.
+ * `sha256-file` hashes the bytes of one file. `manifest-path-nul-sha256` hashes
+ * the evaluated set as `path + NUL + per-file sha256 + LF`, sorted by path — the
+ * AER-1 shape. The same corpus under the two rules yields two different strings,
+ * so a citation that omits the algorithm cannot be compared with either.
+ */
+export const CORPUS_DIGEST_ALGORITHMS = Object.freeze([
+  "sha256-file",
+  "manifest-path-nul-sha256",
+]);
+
+export const CORPUS_CITATION_RELATIONS = Object.freeze([
+  "identified",
+  "algorithm-missing",
+  "algorithm-unknown",
+  "unknown-corpus",
+  "algorithm-mismatch",
+  "malformed-digest",
+  "digest-mismatch",
+  "scope-mismatch",
+]);
+
+export const CORPUS_CITATION_LIMITS = Object.freeze([
+  "Identifies what a citation names; it does not fetch the corpus, recompute the digest or re-run the check.",
+  "A citation that lands on `identified` says the corpus, algorithm, digest and scope agree — never that the corpus is correct, complete or endorsed.",
+  "Cross-algorithm equality is refused by construction: there is no conversion between a whole-file digest and a manifest-style one.",
+]);
+
+const normalizeDigest = (value) =>
+  typeof value === "string" ? value.trim().replace(/^sha256:/i, "").toLowerCase() : null;
+
+/**
+ * Compare a citation against the corpora a reader actually holds.
+ *
+ * `registry` entries are `{id, algorithm, digest?, scope?, source?}`. `digest`
+ * and `scope` are optional: an entry may name only how its corpus is hashed, in
+ * which case a well-formed citation under that algorithm is `identified`.
+ *
+ * Exactly one relation is returned, in the order the questions have to be asked:
+ * is there a corpus, is there an algorithm, is the algorithm one we can compare,
+ * is the corpus one we hold, does it use that algorithm, is the digest
+ * well-formed, does it match, and — for a scoped digest — was the scope named.
+ */
+export function citationVerdict(citationInput, registryInput) {
+  const citation = citationInput && typeof citationInput === "object" ? citationInput : {};
+  const registry = Array.isArray(registryInput) ? registryInput : [];
+
+  const corpus = typeof citation.corpus === "string" && citation.corpus.trim() ? citation.corpus.trim() : null;
+  const algorithm =
+    typeof citation.algorithm === "string" && citation.algorithm.trim()
+      ? citation.algorithm.trim().toLowerCase()
+      : null;
+  const digest = normalizeDigest(citation.digest);
+  const scope = typeof citation.scope === "string" && citation.scope.trim() ? citation.scope.trim() : null;
+
+  const entry = corpus ? registry.find((item) => item && item.id === corpus) : undefined;
+  const reasons = [];
+  let relation;
+
+  if (!corpus) {
+    relation = "unknown-corpus";
+    reasons.push("the citation names no corpus, so there is nothing to look up");
+  } else if (!algorithm) {
+    relation = "algorithm-missing";
+    reasons.push(
+      "the citation names no digest algorithm: the same corpus hashed two ways produces two different strings, so the value alone identifies nothing",
+    );
+  } else if (!CORPUS_DIGEST_ALGORITHMS.includes(algorithm)) {
+    relation = "algorithm-unknown";
+    reasons.push(
+      `algorithm ${JSON.stringify(algorithm)} is not one this build can compare (known: ${CORPUS_DIGEST_ALGORITHMS.join(", ")})`,
+    );
+  } else if (!entry) {
+    relation = "unknown-corpus";
+    reasons.push(`corpus ${JSON.stringify(corpus)} is not in the supplied registry, so the citation cannot be identified`);
+  } else if (entry.algorithm !== algorithm) {
+    relation = "algorithm-mismatch";
+    reasons.push(
+      `corpus ${JSON.stringify(corpus)} is defined under ${entry.algorithm}; this citation compares a ${algorithm} value with it, and the two are not convertible`,
+    );
+  } else if (!isPinnedDigest(digest)) {
+    relation = "malformed-digest";
+    reasons.push("the digest is not 64 hex characters after normalization");
+  } else if (entry.digest && normalizeDigest(entry.digest) !== digest) {
+    relation = "digest-mismatch";
+    reasons.push(
+      `the citation does not name the bytes the registry holds for ${JSON.stringify(corpus)}: the registered digest differs`,
+    );
+  } else if (entry.scope && entry.scope !== scope) {
+    relation = "scope-mismatch";
+    reasons.push(
+      `corpus ${JSON.stringify(corpus)} pins its digest to scope ${JSON.stringify(entry.scope)}; a scoped digest cited without that scope does not identify what was checked`,
+    );
+  } else {
+    relation = "identified";
+    reasons.push(
+      `corpus, algorithm, digest and scope agree under ${algorithm}${scope ? ` at scope ${JSON.stringify(scope)}` : ""}`,
+    );
+  }
+
+  const identified = relation === "identified";
+
+  return Object.freeze({
+    schema: CORPUS_CITATION_SCHEMA,
+    relation,
+    identified,
+    citation: Object.freeze({ corpus, algorithm, digest, scope }),
+    registered: entry
+      ? Object.freeze({
+          id: entry.id,
+          algorithm: entry.algorithm,
+          digest: entry.digest ? normalizeDigest(entry.digest) : null,
+          scope: entry.scope ?? null,
+          source: entry.source ?? null,
+        })
+      : null,
+    checks: Object.freeze([
+      { dimension: "corpus", ok: Boolean(entry) },
+      { dimension: "algorithm", ok: Boolean(algorithm) && CORPUS_DIGEST_ALGORITHMS.includes(algorithm) },
+      { dimension: "digest", ok: Boolean(isPinnedDigest(digest)) },
+      { dimension: "scope", ok: !entry || !entry.scope || entry.scope === scope },
+    ].map(Object.freeze)),
+    reasons: Object.freeze(reasons),
+    limits: CORPUS_CITATION_LIMITS,
+  });
+}
+
+/** One-line human form for a log or a review comment. */
+export function formatCitationVerdict(verdict) {
+  return [
+    `${verdict.schema} ${verdict.relation}`,
+    `  corpus    ${verdict.citation.corpus ?? "(none)"}`,
+    `  algorithm ${verdict.citation.algorithm ?? "(none)"}`,
+    `  digest    ${verdict.citation.digest ?? "(none)"}`,
+    `  scope     ${verdict.citation.scope ?? "(none)"}`,
   ].join("\n");
 }
