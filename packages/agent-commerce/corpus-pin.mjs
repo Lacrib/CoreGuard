@@ -723,6 +723,16 @@ export function citationVerdict(citationInput, registryInput) {
   });
 }
 
+/** One-line human form for an anchor verdict, beside the pin and citation ones. */
+export function formatCorpusAnchorVerdict(verdict) {
+  return [
+    `${verdict.schema} ${verdict.relation}`,
+    `  pinned    ${verdict.doi ?? "(none)"}${verdict.version ? ` v${verdict.version}` : ""}`,
+    `  resolved  ${verdict.resolved ? `${verdict.resolved.doi} v${verdict.resolved.version}` : "(none)"}`,
+    `  digest    ${verdict.evaluated_set_digest ?? "(none)"}`,
+  ].join("\n");
+}
+
 /** One-line human form for a log or a review comment. */
 export function formatCitationVerdict(verdict) {
   return [

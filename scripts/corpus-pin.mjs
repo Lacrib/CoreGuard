@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * corpus-pin.mjs — run CG-CORPUS-PIN/1 and CG-CITE/1 from the shell.
+ * corpus-pin.mjs — run CG-CORPUS-PIN/1, CG-CITE/1 and the anchor rule from the shell.
  *
- * Two questions, one entry point, because they are asked of the same artifacts:
+ * Three questions, one entry point, because they are asked of the same artifacts:
  *
  *   pin mode       when a pinned corpus head moves, does the pin still hold?
  *   citation mode  does a citation name the corpus, algorithm, digest and scope
  *                  a reader can actually look up?
+ *   anchor mode    does the DOI a pin names still resolve to the record it expects?
  *
- * The rules live in `packages/agent-commerce/corpus-pin.mjs`; this file reads
- * JSON, prints the verdict and exits with it.
+ * The rules and their exit codes live in `packages/agent-commerce/corpus-pin.mjs`;
+ * this file only reads arguments, prints the verdict and exits with the code the
+ * verdict carries. It never decides a pass or a refusal itself.
  *
  * Usage:
  *   node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--json] [--out <file>]
@@ -30,7 +32,7 @@
  *                          (a replay only when the data moved)
  *                      2 = a digest or release is missing or malformed
  *
- * Exit, citation mode: 0 = identified (corpus, algorithm, digest and scope agree)
+ * Exit, citation mode: 0 = identified
  *                      2 = refused (every other relation)
  *
  * Exit, anchor mode:   0 = anchor-matches, 1 = anchor-stale, 2 = anchor-unresolvable
@@ -44,6 +46,7 @@ import {
   compareCorpusAnchor,
   compareCorpusPin,
   formatCitationVerdict,
+  formatCorpusAnchorVerdict,
   formatCorpusPinVerdict,
 } from "../packages/agent-commerce/corpus-pin.mjs";
 
@@ -79,14 +82,18 @@ function fail(message) {
   process.exit(2);
 }
 
-/** Read a JSON record, unwrapping `verification.corpus` when present. */
-function readRecord(path) {
-  let parsed;
+/** Parse a JSON file, or die with the reason (missing file or bad JSON). */
+function readJson(path) {
   try {
-    parsed = JSON.parse(readFileSync(resolve(path), "utf8"));
+    return JSON.parse(readFileSync(resolve(path), "utf8"));
   } catch (error) {
     fail(`${path}: ${error.message}`);
   }
+}
+
+/** Read a pin record, unwrapping `verification.corpus` when present. */
+function readRecord(path) {
+  const parsed = readJson(path);
   if (parsed && typeof parsed === "object" && parsed.corpus && typeof parsed.corpus === "object") {
     return parsed.corpus;
   }
@@ -96,7 +103,7 @@ function readRecord(path) {
   return parsed;
 }
 
-/** A JSON argument is a file when the path exists, otherwise inline JSON. */
+/** A JSON argument is a file when the path exists, otherwise the JSON itself. */
 function readJsonArg(raw, label) {
   const asPath = resolve(raw);
   const text = existsSync(asPath) ? readFileSync(asPath, "utf8") : raw;
@@ -109,7 +116,7 @@ function readJsonArg(raw, label) {
 
 /** A registry is an array, or an object that carries one. */
 function readRegistry(path) {
-  const parsed = readRecord(path);
+  const parsed = readJson(path);
   if (Array.isArray(parsed)) return parsed;
   if (parsed && Array.isArray(parsed.corpora)) return parsed.corpora;
   if (parsed && Array.isArray(parsed.registry)) return parsed.registry;
@@ -119,84 +126,81 @@ function readRegistry(path) {
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes("--help") || args.includes("-h")) usage(args.length === 0 ? 2 : 0);
 
-let pinnedPath = null;
-let observedPath = null;
-let releaseSpec = null;
-let citationArg = null;
-let registryPath = null;
-let anchorArg = null;
-let resolvedArg = null;
+const flags = {
+  "--pinned": null,
+  "--observed": null,
+  "--release": null,
+  "--citation": null,
+  "--registry": null,
+  "--anchor": null,
+  "--resolved": null,
+  "--out": null,
+};
+
 let asJson = false;
-let outPath = null;
 
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i];
-  if (arg === "--pinned") pinnedPath = args[++i];
-  else if (arg === "--observed") observedPath = args[++i];
-  else if (arg === "--release") releaseSpec = args[++i];
-  else if (arg === "--citation") citationArg = args[++i];
-  else if (arg === "--registry") registryPath = args[++i];
-  else if (arg === "--anchor") anchorArg = args[++i];
-  else if (arg === "--resolved") resolvedArg = args[++i];
-  else if (arg === "--json") asJson = true;
-  else if (arg === "--out") outPath = args[++i];
-  else {
+  if (arg === "--json") asJson = true;
+  else if (arg in flags) {
+    if (i + 1 >= args.length) fail(`${arg} needs a value`);
+    flags[arg] = args[++i];
+  } else {
     console.error(`corpus-pin: unknown argument ${JSON.stringify(arg)}`);
     usage(2);
   }
 }
 
-if (anchorArg !== null || resolvedArg !== null) {
-  if (anchorArg === null || resolvedArg === null) {
-    fail("--anchor and --resolved are both required in anchor mode");
-  }
-  const verdict = compareCorpusAnchor(readJsonArg(anchorArg, "anchor"), readJsonArg(resolvedArg, "resolved"));
-  if (outPath) writeFileSync(resolve(outPath), `${JSON.stringify(verdict, null, 2)}\n`);
-  if (asJson) console.log(JSON.stringify(verdict, null, 2));
-  else {
-    console.log(`${verdict.schema} ${verdict.relation}`);
-    console.log(`  pinned    ${verdict.doi ?? "(none)"}${verdict.version ? ` v${verdict.version}` : ""}`);
-    console.log(`  resolved  ${verdict.resolved ? `${verdict.resolved.doi} v${verdict.resolved.version}` : "(none)"}`);
-    console.log(`  digest    ${verdict.evaluated_set_digest ?? "(none)"}`);
-    for (const reason of verdict.reasons) console.log(`  reason    ${reason}`);
-    for (const limit of verdict.limits) console.log(`  limit     ${limit}`);
+/**
+ * The one place a verdict becomes output. Every mode prints through here, so a
+ * mode cannot invent its own exit code, its own JSON shape or its own reason
+ * list: the verdict decides all three.
+ */
+function emit(verdict, format) {
+  if (flags["--out"]) writeFileSync(resolve(flags["--out"]), `${JSON.stringify(verdict, null, 2)}\n`);
+  if (asJson) {
+    console.log(JSON.stringify(verdict, null, 2));
+  } else {
+    console.log(format(verdict));
+    for (const reason of verdict.reasons ?? []) console.log(`  reason    ${reason}`);
+    for (const limit of verdict.limits ?? []) console.log(`  limit     ${limit}`);
     console.log(`  exit      ${verdict.exitCode} (${verdict.relation})`);
   }
   process.exit(verdict.exitCode);
 }
 
-if (citationArg !== null || registryPath !== null) {
-  if (citationArg === null || registryPath === null) {
-    fail("--citation and --registry are both required in citation mode");
+// The two modes that take a pair of inputs. Each names its flags, so a half
+// invocation fails with the flag it is missing instead of a mode-specific copy
+// of the same check.
+const pairModes = [
+  {
+    name: "anchor",
+    flags: ["--anchor", "--resolved"],
+    verdict: () => compareCorpusAnchor(readJsonArg(flags["--anchor"], "anchor"), readJsonArg(flags["--resolved"], "resolved")),
+    format: formatCorpusAnchorVerdict,
+  },
+  {
+    name: "citation",
+    flags: ["--citation", "--registry"],
+    verdict: () => citationVerdict(readJsonArg(flags["--citation"], "citation"), readRegistry(flags["--registry"])),
+    format: formatCitationVerdict,
+  },
+];
+
+for (const mode of pairModes) {
+  const given = mode.flags.filter((flag) => flags[flag] !== null);
+  if (given.length === 0) continue;
+  if (given.length !== mode.flags.length) {
+    fail(`${mode.name} mode needs ${mode.flags.join(" and ")}; got ${given.join(", ")}`);
   }
-  const verdict = citationVerdict(readJsonArg(citationArg, "citation"), readRegistry(registryPath));
-  if (outPath) writeFileSync(resolve(outPath), `${JSON.stringify(verdict, null, 2)}\n`);
-  if (asJson) console.log(JSON.stringify(verdict, null, 2));
-  else {
-    console.log(formatCitationVerdict(verdict));
-    for (const reason of verdict.reasons) console.log(`  reason    ${reason}`);
-    for (const limit of verdict.limits) console.log(`  limit     ${limit}`);
-    console.log(`  exit      ${verdict.exitCode} (${verdict.identified ? "identified" : "refused"})`);
-  }
-  process.exit(verdict.exitCode);
+  emit(mode.verdict(), mode.format);
 }
 
-if (!pinnedPath || !observedPath) {
-  console.error("corpus-pin: --pinned and --observed are both required");
-  usage(2);
+if (flags["--pinned"] === null || flags["--observed"] === null) {
+  fail("pin mode needs --pinned and --observed");
 }
 
-const observed = readRecord(observedPath);
-if (releaseSpec !== null) observed.release = releaseSpec;
+const observed = readRecord(flags["--observed"]);
+if (flags["--release"] !== null) observed.release = flags["--release"];
 
-const verdict = compareCorpusPin(readRecord(pinnedPath), observed);
-
-if (outPath) writeFileSync(resolve(outPath), `${JSON.stringify(verdict, null, 2)}\n`);
-if (asJson) console.log(JSON.stringify(verdict, null, 2));
-else {
-  console.log(formatCorpusPinVerdict(verdict));
-  for (const reason of verdict.reasons) console.log(`  reason    ${reason}`);
-  for (const limit of verdict.limits) console.log(`  limit     ${limit}`);
-}
-
-process.exit(verdict.exitCode);
+emit(compareCorpusPin(readRecord(flags["--pinned"]), observed), formatCorpusPinVerdict);
