@@ -55,7 +55,7 @@ const PINNED = Object.freeze({
 
 const withHead = (head, data = PINNED) => ({ ...data, head });
 
-test("the schema names seven relations and three data fields, and head is not one of them", () => {
+test("the schema names eight relations and three data fields, and head is not one of them", () => {
   assert.equal(CORPUS_PIN_SCHEMA, "CG-CORPUS-PIN/1");
   assert.deepEqual([...CORPUS_PIN_DATA_FIELDS], ["manifest_sha256", "vectors_sha256", "rows_sha256"]);
   assert.deepEqual([...CORPUS_PIN_RELATIONS], [
@@ -66,6 +66,7 @@ test("the schema names seven relations and three data fields, and head is not on
     "incomparable",
     "release-anchor-stale",
     "release-anchor-unresolvable",
+    "release-anchor-check-failed",
   ]);
   assert.equal(CORPUS_PIN_DATA_FIELDS.includes("head"), false);
 });
@@ -524,14 +525,14 @@ test("a stale anchor stands in a compare and blocks a release", () => {
   assert.equal(compared.exitCode, 0);
   assert.equal(compared.requiresReplay, false);
   assert.equal(compared.anchor.relation, "anchor-stale");
-  assert.deepEqual(compared.anchorGate, { active: false, blocked: false });
+  assert.deepEqual(compared.anchorGate, { active: false, blocked: false, reason: null });
 
   const gated = compareCorpusPin(pinned, stale, { anchorGate: true });
   assert.equal(gated.relation, "release-anchor-stale");
   assert.equal(gated.action, "refresh-anchor");
   assert.equal(gated.exitCode, 1);
   assert.equal(gated.requiresReplay, false);
-  assert.deepEqual(gated.anchorGate, { active: true, blocked: true });
+  assert.deepEqual(gated.anchorGate, { active: true, blocked: true, reason: "release-anchor-stale" });
   assert.ok(gated.reasons.some((reason) => reason.includes("release gate")));
 
   const matched = compareCorpusPin(pinned, { ...PINNED, anchor: PIN_ANCHOR }, { anchorGate: true });
@@ -622,7 +623,58 @@ test("the CLI's --release-anchor is the switch, and leaving it off keeps the com
     const verdict = JSON.parse(release.stdout);
     assert.equal(verdict.relation, "release-anchor-stale");
     assert.equal(verdict.anchorGate.blocked, true);
+
+    const failed = spawnSync(
+      process.execPath,
+      [CLI, "--pinned", pinnedPath, "--observed", stalePath, "--release-anchor", "--anchor-check-failed", "--json"],
+      { cwd: REPO, encoding: "utf8" },
+    );
+    assert.equal(failed.status, 2, failed.stderr);
+    assert.equal(JSON.parse(failed.stdout).relation, "release-anchor-check-failed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * Zambo's follow-up on #175: a resolution call that failed is its own fact.
+ * Folding it into `anchor-unresolvable` would blame the citation for the
+ * resolver's outage, so the release record gets a distinct reason — and a
+ * retry as its action, not a repin and not an anchor refresh.
+ */
+test("a failed anchor check is its own release reason, not an unresolvable anchor", () => {
+  const PIN_ANCHOR = Object.freeze({
+    kind: "zenodo-version-doi",
+    doi: "10.5281/zenodo.24513883",
+    record_id: 24513883,
+    version: "1.6.1",
+    evaluated_set_digest: "sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  });
+  const pinned = { ...PINNED, anchor: PIN_ANCHOR };
+  // The resolver call failed: no observation came back, the pin is untouched.
+  const noObservation = { ...PINNED };
+
+  const gated = compareCorpusPin(pinned, noObservation, { anchorGate: true, anchorCheckFailed: true });
+  assert.equal(gated.relation, "release-anchor-check-failed");
+  assert.equal(gated.action, "retry-check");
+  assert.equal(gated.exitCode, 2);
+  assert.equal(gated.requiresReplay, false);
+  assert.equal(gated.anchorGate.reason, "release-anchor-check-failed");
+  assert.ok(gated.reasons.some((reason) => reason.includes("never completed")));
+  assert.ok(!gated.reasons.some((reason) => reason.includes("no honest no-observation state")));
+
+  // Same facts, gate off: the compare still stands and the failure is not a verdict.
+  const compared = compareCorpusPin(pinned, noObservation, { anchorCheckFailed: true });
+  assert.equal(compared.relation, "unchanged");
+  assert.equal(compared.exitCode, 0);
+  assert.equal(compared.anchorGate.blocked, false);
+});
+
+test("a failed check never invents an anchor to blame", () => {
+  // Nothing readable to resolve: the honest answer stays unresolvable.
+  const noPinAnchor = { ...PINNED };
+  const gated = compareCorpusPin(noPinAnchor, { ...PINNED }, { anchorGate: true, anchorCheckFailed: true });
+  assert.equal(gated.relation, "release-anchor-unresolvable");
+  assert.equal(gated.action, "pin-required");
+  assert.equal(gated.exitCode, 2);
 });

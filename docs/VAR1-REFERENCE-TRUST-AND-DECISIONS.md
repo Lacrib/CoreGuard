@@ -299,9 +299,12 @@ version it no longer means even with every digest identical; an unresolvable
 anchor would ship a claim nobody observed. There the gate fails the pin:
 the stale relation exits 1 with `refresh-anchor`, and the unresolvable one
 exits 2 with `pin-required`. Neither demands a
-replay, because the fix is the citation, not the bytes. The gate only applies
-to a pin that otherwise stands: a moved digest stays `data-changed` and is never
-relabelled as an anchor problem.
+replay, because the fix is the citation, not the bytes. A failed resolution
+call is a third, distinct fact: at release it blocks as
+`release-anchor-check-failed` (exit 2, `retry-check`), so the record says the
+check never completed instead of blaming the citation for the resolver's
+outage. The gate only applies to a pin that otherwise stands: a moved digest
+stays `data-changed` and is never relabelled as an anchor problem.
 
 Stated limit: this reads bytes and declarations, not history. It can say the
 data is identical; it cannot say the observed head descends from the pinned one,

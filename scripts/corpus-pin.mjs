@@ -14,7 +14,7 @@
  * verdict carries. It never decides a pass or a refusal itself.
  *
  * Usage:
- *   node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--release-anchor] [--json] [--out <file>]
+ *   node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--release-anchor] [--anchor-check-failed] [--json] [--out <file>]
  *   node scripts/corpus-pin.mjs --citation <citation.json|inline-json> --registry <registry.json> [--json] [--out <file>]
  *   node scripts/corpus-pin.mjs --anchor <anchor.json|inline-json> --resolved <anchor.json|inline-json> [--json] [--out <file>]
  *
@@ -54,7 +54,7 @@ function usage(code = 2) {
   const out = code === 0 ? console.log : console.error;
   out(
     [
-      "node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--release-anchor] [--json] [--out <file>]",
+      "node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--release-anchor] [--anchor-check-failed] [--json] [--out <file>]",
       "node scripts/corpus-pin.mjs --citation <citation.json|inline-json> --registry <registry.json> [--json] [--out <file>]",
       "node scripts/corpus-pin.mjs --anchor <anchor.json|inline-json> --resolved <anchor.json|inline-json> [--json] [--out <file>]",
       "",
@@ -62,6 +62,8 @@ function usage(code = 2) {
       "  --observed  the corpus record just read",
       "  --release-anchor  release gate: a stale or unresolvable anchor fails the pin",
       "              (off for a compare, where a stale anchor is reported and stands)",
+      "  --anchor-check-failed  the resolution call itself failed: blocks at release as",
+      "              release-anchor-check-failed (retry), never as an unresolvable anchor",
       "  --release   stamp the observed record with a release identity:",
       "              tag:v1.2.3, tag:v1.2.3:signed, or doi:10.5281/zenodo.1234567",
       "  --citation  the citation to identify: a JSON file, or the JSON itself",
@@ -72,7 +74,7 @@ function usage(code = 2) {
       "  --out       also write the verdict to this path",
       "",
       "Pin exit:      0 = pin stands, 1 = data, release or (at release) a stale anchor moved,",
-      "               2 = incomparable, including an unresolvable anchor at release.",
+      "               2 = incomparable, an unresolvable anchor at release, or a failed anchor check.",
       "Citation exit: 0 = identified, 2 = refused (never a partial pass).",
       "Anchor exit:   0 = anchor-matches, 1 = anchor-stale, 2 = anchor-unresolvable.",
     ].join("\n"),
@@ -142,11 +144,13 @@ const flags = {
 
 let asJson = false;
 let releaseAnchor = false;
+let anchorCheckFailed = false;
 
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i];
   if (arg === "--json") asJson = true;
   else if (arg === "--release-anchor") releaseAnchor = true;
+  else if (arg === "--anchor-check-failed") anchorCheckFailed = true;
   else if (arg in flags) {
     if (i + 1 >= args.length) fail(`${arg} needs a value`);
     flags[arg] = args[++i];
@@ -208,4 +212,4 @@ if (flags["--pinned"] === null || flags["--observed"] === null) {
 const observed = readRecord(flags["--observed"]);
 if (flags["--release"] !== null) observed.release = flags["--release"];
 
-emit(compareCorpusPin(readRecord(flags["--pinned"]), observed, { anchorGate: releaseAnchor }), formatCorpusPinVerdict);
+emit(compareCorpusPin(readRecord(flags["--pinned"]), observed, { anchorGate: releaseAnchor, anchorCheckFailed }), formatCorpusPinVerdict);

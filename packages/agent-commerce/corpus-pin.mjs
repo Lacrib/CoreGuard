@@ -86,6 +86,7 @@ export const CORPUS_PIN_RELATIONS = Object.freeze([
   // unresolvable anchor is a failure, while a compare reports it and stands.
   "release-anchor-stale",
   "release-anchor-unresolvable",
+  "release-anchor-check-failed",
 ]);
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -398,8 +399,18 @@ export function compareCorpusAnchor(pinnedInput, resolvedInput) {
  * there is no honest "no observation" state to publish. Both fail there. In an
  * ordinary compare, a stale anchor moves no byte: it is reported in `anchor`
  * and the pin still stands with exit 0.
+ *
+ * `anchorCheckFailed` is the caller's third fact: the resolution call itself
+ * failed. It blocks at release exactly like the other two, but for a different
+ * reason — the check never ran, which is not the same fact as "there is no
+ * anchor" and must not be written down as one. It never fabricates an anchor
+ * relation: without a readable anchor to resolve, it falls through.
  */
-export function compareCorpusPin(pinnedInput, observedInput, { anchorGate = false } = {}) {
+export function compareCorpusPin(
+  pinnedInput,
+  observedInput,
+  { anchorGate = false, anchorCheckFailed = false } = {},
+) {
   const pinned = readCorpusPin(pinnedInput);
   const observed = readCorpusPin(observedInput);
 
@@ -465,20 +476,40 @@ export function compareCorpusPin(pinnedInput, observedInput, { anchorGate = fals
   // The release gate: only an otherwise-standing pin is turned into a failure by
   // the anchor. A moved byte is already a repin, and reporting it as an anchor
   // problem would send the reader to the wrong fix.
-  const anchorBlocked = anchorGate && exitCode === 0 && anchorVerdict.relation !== "anchor-matches";
+  //
+  // A failed check is its own reason. It blocks at release, and it exits 2 like
+  // an unreadable anchor, but the record must not say "unresolvable": the pin
+  // and the anchor may be perfectly readable, and the resolver simply did not
+  // answer. A verdict about the attempt is not a verdict about the record.
+  const checkFailed =
+    anchorGate &&
+    exitCode === 0 &&
+    anchorCheckFailed === true &&
+    pinned.anchor !== null &&
+    !pinned.anchorProblem &&
+    anchorVerdict.relation !== "anchor-matches";
+  const anchorBlocked =
+    anchorGate && exitCode === 0 && (checkFailed || anchorVerdict.relation !== "anchor-matches");
   if (anchorBlocked) {
-    relation = anchorVerdict.relation === "anchor-stale" ? "release-anchor-stale" : "release-anchor-unresolvable";
-    action = anchorVerdict.relation === "anchor-stale" ? "refresh-anchor" : "pin-required";
-    exitCode = anchorVerdict.relation === "anchor-stale" ? 1 : 2;
+    if (checkFailed) {
+      relation = "release-anchor-check-failed";
+      action = "retry-check";
+    } else {
+      relation = anchorVerdict.relation === "anchor-stale" ? "release-anchor-stale" : "release-anchor-unresolvable";
+      action = anchorVerdict.relation === "anchor-stale" ? "refresh-anchor" : "pin-required";
+    }
+    exitCode = anchorVerdict.relation === "anchor-stale" && !checkFailed ? 1 : 2;
     requiresReplay = false;
   }
 
   const reasons = [];
   if (anchorBlocked) {
     reasons.push(
-      anchorVerdict.relation === "anchor-stale"
-        ? "release gate: the anchor is stale, so publishing this pin would cite a version it no longer means — refresh the anchor before release"
-        : "release gate: the anchor cannot be resolved, and at release there is no honest no-observation state — resolve it before publishing",
+      checkFailed
+        ? "release gate: the anchor check itself failed, so the release record must say the check never completed — retry before publishing, and do not record this as an unresolvable anchor"
+        : anchorVerdict.relation === "anchor-stale"
+          ? "release gate: the anchor is stale, so publishing this pin would cite a version it no longer means — refresh the anchor before release"
+          : "release gate: the anchor cannot be resolved, and at release there is no honest no-observation state — resolve it before publishing",
     );
   }
   if (unreadable.length > 0) {
@@ -513,7 +544,11 @@ export function compareCorpusPin(pinnedInput, observedInput, { anchorGate = fals
     headMoved,
     releaseChanged,
     anchor: anchorVerdict,
-    anchorGate: Object.freeze({ active: Boolean(anchorGate), blocked: anchorBlocked }),
+    anchorGate: Object.freeze({
+      active: Boolean(anchorGate),
+      blocked: anchorBlocked,
+      reason: anchorBlocked ? relation : null,
+    }),
     dataIdentical: moved.length === 0 && unreadable.length === 0,
     pinnedHead: pinned.head,
     observedHead: observed.head,
