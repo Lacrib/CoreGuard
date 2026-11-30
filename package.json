@@ -20,6 +20,8 @@
     "mutation": "node scripts/mutation-lab.mjs",
     "fuzz": "node scripts/ladder/provenance-fuzz.mjs",
     "corpus": "node benchmarks/generate-corpus.js",
+    "corpus:pin": "node scripts/corpus-pin.mjs",
+    "corpus:release": "node scripts/corpus-release.mjs",
     "analyze": "node packages/cli/src/index.js analyze",
     "verify": "node packages/cli/src/index.js verify",
     "verify-run": "node packages/cli/src/index.js verify-run",

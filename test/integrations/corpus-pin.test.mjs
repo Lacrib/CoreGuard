@@ -27,12 +27,14 @@ import { spawnSync } from "node:child_process";
 import {
   CORPUS_PIN_SCHEMA,
   CORPUS_PIN_DATA_FIELDS,
+  CORPUS_PIN_RELEASE_KINDS,
   CORPUS_PIN_RELATIONS,
   CORPUS_CITATION_SCHEMA,
   CORPUS_CITATION_RELATIONS,
   CORPUS_DIGEST_ALGORITHMS,
   citationVerdict,
   compareCorpusPin,
+  compareCorpusRelease,
   formatCitationVerdict,
   formatCorpusPinVerdict,
   isPinnedDigest,
@@ -53,12 +55,13 @@ const PINNED = Object.freeze({
 
 const withHead = (head, data = PINNED) => ({ ...data, head });
 
-test("the schema names four relations and three data fields, and head is not one of them", () => {
+test("the schema names five relations and three data fields, and head is not one of them", () => {
   assert.equal(CORPUS_PIN_SCHEMA, "CG-CORPUS-PIN/1");
   assert.deepEqual([...CORPUS_PIN_DATA_FIELDS], ["manifest_sha256", "vectors_sha256", "rows_sha256"]);
   assert.deepEqual([...CORPUS_PIN_RELATIONS], [
     "unchanged",
     "head-moved-data-identical",
+    "release-changed",
     "data-changed",
     "incomparable",
   ]);
@@ -134,7 +137,7 @@ test("the pin digest ignores key order and capitalization, and follows only the 
   assert.equal(pinDigest(reordered), pinDigest(PINNED));
   assert.equal(pinDigest(upper), pinDigest(PINNED));
   assert.equal(pinDigest({ ...PINNED, rows_sha256: "0".repeat(64) }) === pinDigest(PINNED), false);
-  assert.deepEqual(readCorpusPin(PINNED), { ...PINNED, head: PINNED.head });
+  assert.deepEqual(readCorpusPin(PINNED), { ...PINNED, head: PINNED.head, release: null, releaseProblem: null, anchor: null, anchorProblem: null });
 });
 
 test("the CLI carries the rule end to end: exit 0 on a refresh, 1 on a break, 2 on garbage", () => {
@@ -169,6 +172,19 @@ test("the CLI carries the rule end to end: exit 0 on a refresh, 1 on a break, 2 
     const garbage = run(brokenPath);
     assert.equal(garbage.status, 2, garbage.stderr);
     assert.equal(JSON.parse(garbage.stdout).relation, "incomparable");
+
+    // `--release` stamps the observed record, so a release move is checkable
+    // against a file that does not carry one.
+    writeFileSync(pinnedPath, JSON.stringify({ ...PINNED, release: "tag:v1.0.0:signed" }, null, 2));
+    const released = spawnSync(
+      process.execPath,
+      [CLI, "--pinned", pinnedPath, "--observed", movedHeadPath, "--release", "tag:v1.0.1:signed", "--json"],
+      { cwd: REPO, encoding: "utf8" },
+    );
+    assert.equal(released.status, 1, released.stderr);
+    const releasedVerdict = JSON.parse(released.stdout);
+    assert.equal(releasedVerdict.relation, "release-changed");
+    assert.equal(releasedVerdict.requiresReplay, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -179,6 +195,97 @@ test("every verdict prints its limit: bytes, not history", () => {
   assert.ok(verdict.limits.some((limit) => /descends/.test(limit)));
   assert.ok(verdict.limits.some((limit) => /network/i.test(limit)));
   assert.equal(Object.isFrozen(verdict), true);
+});
+
+// ── The second dimension: the release a corpus declares ──
+//
+// Bytes and release answer different questions. A signed tag or a release DOI
+// names the version a corpus claims to be, and two byte-identical observations
+// can sit on either side of a release boundary. So the pin identity covers both:
+// the head still cannot move it, and the release must.
+
+const RELEASED = Object.freeze({ ...PINNED, release: "tag:v1.0.0:signed" });
+const RELEASED_NEXT = Object.freeze({ ...PINNED, release: "tag:v1.0.1:signed" });
+
+test("a new release is a new pin even when every vector is byte-identical", () => {
+  const verdict = compareCorpusPin(RELEASED, RELEASED_NEXT);
+  assert.equal(verdict.relation, "release-changed");
+  assert.equal(verdict.action, "repin");
+  assert.equal(verdict.exitCode, 1);
+  assert.equal(verdict.requiresReplay, false, "no vector moved, so no replay is demanded");
+  assert.equal(verdict.dataIdentical, true);
+  assert.equal(verdict.releaseChanged, true);
+  assert.equal(verdict.pinnedRelease, "tag:v1.0.0:signed");
+  assert.equal(verdict.observedRelease, "tag:v1.0.1:signed");
+  assert.notEqual(pinDigest(RELEASED_NEXT), pinDigest(RELEASED));
+  assert.match(formatCorpusPinVerdict(verdict), /tag:v1\.0\.0:signed → tag:v1\.0\.1:signed/);
+});
+
+test("a head move still cannot move the pin, release or no release", () => {
+  assert.equal(pinDigest(withHead("de36cfd", RELEASED)), pinDigest(RELEASED));
+  const moved = compareCorpusPin(RELEASED, withHead("de36cfd", RELEASED));
+  assert.equal(moved.relation, "head-moved-data-identical");
+  assert.equal(moved.exitCode, 0);
+  assert.equal(moved.releaseChanged, false);
+  assert.equal(compareCorpusPin(PINNED, withHead("de36cfd")).pinnedRelease, null);
+});
+
+test("control: a release that cannot be read is incomparable, never silently none", () => {
+  for (const broken of ["tag:", "branch:main", 42, { kind: "doi" }, { kind: "tag", id: "v1", signed: "yes" }]) {
+    const verdict = compareCorpusPin(PINNED, { ...PINNED, release: broken });
+    assert.equal(verdict.relation, "incomparable");
+    assert.equal(verdict.exitCode, 2);
+    assert.ok(verdict.unreadableFields.includes("release"));
+    assert.ok(verdict.reasons.some((reason) => reason.includes("release")));
+  }
+});
+
+test("control: data outranks release, and a tag is not a DOI", () => {
+  const both = compareCorpusPin(RELEASED, { ...RELEASED_NEXT, rows_sha256: "1".repeat(64) });
+  assert.equal(both.relation, "data-changed");
+  assert.equal(both.requiresReplay, true);
+  assert.deepEqual([...both.movedFields], ["rows_sha256"]);
+
+  const doi = { ...PINNED, release: "doi:10.5281/zenodo.24618874" };
+  assert.equal(compareCorpusPin(RELEASED, doi).relation, "release-changed");
+  // DOI ids are case-insensitive; a tag id is not folded.
+  assert.equal(compareCorpusPin(doi, { ...PINNED, release: "DOI:10.5281/zenodo.24618874" }).relation, "unchanged");
+  assert.deepEqual([...CORPUS_PIN_RELEASE_KINDS], ["tag", "doi"]);
+});
+
+test("the release rule answers on its own: canonical form, a move, and garbage", () => {
+  assert.equal(compareCorpusRelease("tag:v1.0.0", "tag:v1.0.0:unsigned").relation, "unchanged");
+  assert.equal(compareCorpusRelease("tag:v1.0.0", "tag:v1.0.0:unsigned").exitCode, 0);
+
+  const moved = compareCorpusRelease({ release: "tag:v1.0.0:signed" }, { release: "doi:10.5281/zenodo.24618874" });
+  assert.equal(moved.relation, "release-changed");
+  assert.equal(moved.action, "repin");
+  assert.equal(moved.exitCode, 1);
+  assert.equal(moved.pinnedRelease, "tag:v1.0.0:signed");
+  assert.equal(moved.observedRelease, "doi:10.5281/zenodo.24618874");
+  assert.ok(moved.limits.some((limit) => /signature/.test(limit)));
+
+  const garbage = compareCorpusRelease("tag:v1", "branch:main");
+  assert.equal(garbage.relation, "incomparable");
+  assert.equal(garbage.exitCode, 2);
+  assert.ok(garbage.reasons.some((reason) => reason.includes("branch")));
+});
+
+test("the release command is real: canonical line, move, and garbage each by exit code", () => {
+  const RELEASE_CLI = join(REPO, "scripts", "corpus-release.mjs");
+  const runRelease = (...args) => spawnSync(process.execPath, [RELEASE_CLI, ...args, "--json"], { cwd: REPO, encoding: "utf8" });
+
+  const readable = runRelease("--release", "tag:v1.2.3:signed");
+  assert.equal(readable.status, 0, readable.stderr);
+  assert.equal(JSON.parse(readable.stdout).release, "tag:v1.2.3:signed");
+
+  const moved = runRelease("--pinned", "tag:v1.2.3:signed", "--observed", "tag:v1.2.4:signed");
+  assert.equal(moved.status, 1, moved.stderr);
+  assert.equal(JSON.parse(moved.stdout).relation, "release-changed");
+
+  const garbage = runRelease("--release", "v1.2.3");
+  assert.equal(garbage.status, 2, garbage.stderr);
+  assert.equal(JSON.parse(garbage.stdout).relation, "incomparable");
 });
 
 // ── CG-CITE/1 ──
@@ -265,4 +372,50 @@ test("control: a scoped digest cited without its scope does not identify what wa
   assert.equal(unscoped.identified, false);
   assert.ok(unscoped.reasons.some((reason) => reason.includes("draft-zambo-aer1-26")));
   assert.ok(unscoped.limits.some((limit) => /never that the corpus is correct/.test(limit)));
+});
+
+test("the citation mode is runnable: 0 when identified, 2 when refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cg-corpus-cite-"));
+  try {
+    const registryPath = join(dir, "registry.json");
+    const identifiedPath = join(dir, "identified.json");
+    const refusedPath = join(dir, "refused.json");
+
+    writeFileSync(registryPath, JSON.stringify({ corpora: REGISTRY }, null, 2));
+    writeFileSync(identifiedPath, JSON.stringify(citationOf(AER1_CORPUS), null, 2));
+    writeFileSync(refusedPath, JSON.stringify(citationOf(AER1_CORPUS, { algorithm: "sha256-file" }), null, 2));
+
+    const run = (citation, extra = ["--json"]) =>
+      spawnSync(process.execPath, [CLI, "--citation", citation, "--registry", registryPath, ...extra], {
+        cwd: REPO,
+        encoding: "utf8",
+      });
+
+    const identified = run(identifiedPath);
+    assert.equal(identified.status, 0, identified.stderr);
+    const identifiedVerdict = JSON.parse(identified.stdout);
+    assert.equal(identifiedVerdict.relation, "identified");
+    assert.equal(identifiedVerdict.exitCode, 0);
+    assert.equal(identifiedVerdict.action, "none");
+
+    const refused = run(refusedPath);
+    assert.equal(refused.status, 2, refused.stderr);
+    const refusedVerdict = JSON.parse(refused.stdout);
+    assert.equal(refusedVerdict.relation, "algorithm-mismatch");
+    assert.equal(refusedVerdict.exitCode, 2);
+    assert.equal(refusedVerdict.action, "refuse");
+    // A refused citation is a named relation, never a vague failure.
+    assert.ok(refusedVerdict.reasons.some((reason) => reason.includes("not convertible")));
+
+    // Inline JSON is accepted, and the human form states the exit it used.
+    const inline = run(JSON.stringify(citationOf(DIVERGENCE_CORPUS)), []);
+    assert.equal(inline.status, 0, inline.stderr);
+    assert.match(inline.stdout, /exit\s+0 \(identified\)/);
+
+    // An unreadable citation is 2, not an accidental pass.
+    const unreadable = run("{not json");
+    assert.equal(unreadable.status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

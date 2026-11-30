@@ -1,29 +1,43 @@
 /**
- * corpus-pin.mjs — CG-CORPUS-PIN/1: what a corpus head move does to a pin.
+ * corpus-pin.mjs — CG-CORPUS-PIN/1: what a corpus head or release move does to a pin.
  *
- * A verifier stack pin names a fixed-vector corpus by head and by the SHA-256 of
- * the data files it was replayed against. Corpora move: a repository gains a
- * README paragraph, a CI file, a tag. If every head move invalidated the pin,
- * the pin would be a fact about a hosting provider rather than about bytes, and
- * every downstream re-verification would be forced by a commit that changed no
- * vector.
+ * A verifier stack pin names a fixed-vector corpus by head, by the SHA-256 of
+ * the data files it was replayed against, and by the release it claims to be.
+ * Corpora move: a repository gains a README paragraph, a CI file, a tag. If
+ * every head move invalidated the pin, the pin would be a fact about a hosting
+ * provider rather than about bytes, and every downstream re-verification would
+ * be forced by a commit that changed no vector.
  *
- * So the pin is addressed by its DATA, not by its head. `pinDigest` covers the
- * three data digests and deliberately excludes `head`; two observations of the
- * same bytes at different heads therefore produce the same pin digest, and the
- * refresh is an annotation rather than a new pin.
+ * So the pin is addressed by its DATA and its RELEASE, not by its head.
+ * `pinDigest` covers the three data digests and the release identity (a signed
+ * tag or a release DOI) and deliberately excludes `head`; two observations of
+ * the same bytes at different heads therefore produce the same pin digest, and
+ * the refresh is an annotation rather than a new pin. The release is the
+ * opposite dimension: two byte-identical observations on either side of a
+ * release boundary are two different pins, because the pin names a version and
+ * not only a byte string.
  *
- * Four relations, and the failure they exist to prevent:
+ * A third value sits beside those two without joining the digest: an ANCHOR,
+ * the version DOI of the kit a corpus replays. It is reported as its own
+ * relation (`anchor-matches`, `anchor-stale`, `anchor-unresolvable`) because a
+ * stale anchor moves no byte and must not read as a repin. The caller resolves
+ * the DOI; this module never fetches, so the anchor is compared as values.
  *
- *   unchanged                same head                                exit 0
- *   head-moved-data-identical  new head, same manifest/vectors/rows    exit 0
- *   data-changed             any pinned digest moved                   exit 1
- *   incomparable             a digest is missing or malformed          exit 2
+ * Five relations, and the failure they exist to prevent:
+ *
+ *   unchanged                  same head, same data, same release         exit 0
+ *   head-moved-data-identical  new head, same manifest/vectors/rows       exit 0
+ *   release-changed            new release, same bytes                    exit 1
+ *   data-changed               any pinned digest moved                    exit 1
+ *   incomparable               a digest or release is missing/malformed   exit 2
  *
  * The honest limit is printed with every verdict: this reads bytes, not
  * history. It can say the data is identical; it cannot say the observed head
  * descends from the pinned one, because that requires a history this module
  * never fetches. A rewind and a fast-forward look the same here, on purpose.
+ * It also cannot say a tag is signed by whom it claims: a release is the
+ * caller's declaration, and verifying a signature needs keys this module never
+ * holds.
  *
  * The same discipline one level up is CG-CITE/1, below: a pin identifies bytes,
  * and a *citation* of those bytes identifies a corpus, an algorithm and a scope.
@@ -46,15 +60,35 @@ export const CORPUS_PIN_DATA_FIELDS = Object.freeze([
   "rows_sha256",
 ]);
 
+/**
+ * The release identities a pin can name. A `tag` is a repository tag, marked
+ * `signed` when the corpus project signed it. A `doi` is a release DOI, which
+ * is already an immutable, citable identifier — it is never `signed` itself.
+ */
+export const CORPUS_PIN_RELEASE_KINDS = Object.freeze(["tag", "doi"]);
+
+/** The anchor is a second identity beside the pin, not an input to its digest. */
+export const CORPUS_PIN_ANCHOR_RELATIONS = Object.freeze([
+  "anchor-matches",
+  "anchor-stale",
+  "anchor-unresolvable",
+]);
+
+export const CORPUS_PIN_ANCHOR_KINDS = Object.freeze(["zenodo-version-doi"]);
+
 export const CORPUS_PIN_RELATIONS = Object.freeze([
   "unchanged",
   "head-moved-data-identical",
+  "release-changed",
   "data-changed",
   "incomparable",
 ]);
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEAD = /^[0-9a-f]{7,40}$/;
+const TAG_ID = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/;
+const DOI_ID = /^10\.[0-9]{4,9}\/\S{2,}$/;
+const TAGGED_SHA256 = /^(?:sha256:)?([0-9a-fA-F]{64})$/;
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -64,9 +98,143 @@ export function isPinnedDigest(value) {
 }
 
 /**
+ * Read a release identity from a declared value.
+ *
+ * Accepted forms, all reduced to one canonical string:
+ *   "tag:v1.2.3"            -> tag:v1.2.3:unsigned
+ *   "tag:v1.2.3:signed"     -> tag:v1.2.3:signed
+ *   "doi:10.5281/zenodo.1"  -> doi:10.5281/zenodo.1
+ *   {kind, id, signed?}     -> the same canonical strings
+ *
+ * A declared release that cannot be read is a problem, not an absence: folding
+ * a typo into "no release" would silently compare an unreleased pin with a
+ * released one and call them identical. Tag ids keep their case (a tag name is
+ * a literal); DOI ids are case-folded, because a DOI is case-insensitive.
+ */
+export function parseCorpusRelease(value) {
+  if (value === undefined || value === null) return Object.freeze({ release: null, line: null, problem: null });
+
+  let kind;
+  let id;
+  let signed = false;
+
+  if (typeof value === "string") {
+    const text = value.trim();
+    const colon = text.indexOf(":");
+    if (colon <= 0) {
+      return Object.freeze({ release: null, line: null, problem: `release ${JSON.stringify(value)} names no kind (expected tag:<id> or doi:<id>)` });
+    }
+    kind = text.slice(0, colon).trim().toLowerCase();
+    let rest = text.slice(colon + 1).trim();
+    if (kind === "tag") {
+      const match = /^(.*?):(signed|unsigned)$/.exec(rest);
+      if (match) {
+        rest = match[1].trim();
+        signed = match[2] === "signed";
+      }
+    }
+    id = rest;
+  } else if (typeof value === "object" && !Array.isArray(value)) {
+    kind = typeof value.kind === "string" ? value.kind.trim().toLowerCase() : null;
+    id = typeof value.id === "string" ? value.id.trim() : null;
+    if (value.signed !== undefined) {
+      if (typeof value.signed !== "boolean") {
+        return Object.freeze({ release: null, line: null, problem: "release.signed must be a boolean when present" });
+      }
+      signed = value.signed;
+    }
+  } else {
+    return Object.freeze({ release: null, line: null, problem: `release must be a string or an object, got ${typeof value}` });
+  }
+
+  if (!CORPUS_PIN_RELEASE_KINDS.includes(kind)) {
+    return Object.freeze({
+      release: null,
+      line: null,
+      problem: `release kind ${JSON.stringify(kind)} is not one this build can compare (known: ${CORPUS_PIN_RELEASE_KINDS.join(", ")})`,
+    });
+  }
+  if (typeof id !== "string" || id === "") {
+    return Object.freeze({ release: null, line: null, problem: `release of kind ${kind} names no id` });
+  }
+  if (kind === "tag") {
+    if (!TAG_ID.test(id)) {
+      return Object.freeze({ release: null, line: null, problem: `tag id ${JSON.stringify(id)} is not a usable tag name` });
+    }
+  } else {
+    if (signed) {
+      return Object.freeze({ release: null, line: null, problem: "a DOI is not a signature; signed is only meaningful for a tag" });
+    }
+    id = id.toLowerCase();
+    if (!DOI_ID.test(id)) {
+      return Object.freeze({ release: null, line: null, problem: `DOI ${JSON.stringify(id)} is not shaped like 10.<registrant>/<suffix>` });
+    }
+  }
+
+  const line = kind === "tag" ? `tag:${id}:${signed ? "signed" : "unsigned"}` : `doi:${id}`;
+  return Object.freeze({ release: Object.freeze({ kind, id, signed }), line, problem: null });
+}
+
+/**
+ * Read the anchor a pin states: the version DOI of the kit its rows replay.
+ *
+ * Both the DOI and the record it is expected to resolve to are values the pin
+ * carries, so a resolution can be compared without this module going near the
+ * network. The published digest is the kit's evaluated-set digest — the one
+ * fact the record publishes about the data — never the corpus's own digests,
+ * which the record does not contain.
+ *
+ * An anchor that cannot be read is a problem, not an absence, for the same
+ * reason a malformed release is: folding it into "no anchor" would upgrade a
+ * typo to a match.
+ */
+export function parseCorpusAnchor(value) {
+  if (value === undefined || value === null) return Object.freeze({ anchor: null, problem: null });
+  if (typeof value !== "object" || Array.isArray(value)) {
+    return Object.freeze({ anchor: null, problem: `anchor must be an object, got ${typeof value}` });
+  }
+
+  const kind = typeof value.kind === "string" ? value.kind.trim().toLowerCase() : null;
+  if (!CORPUS_PIN_ANCHOR_KINDS.includes(kind)) {
+    return Object.freeze({
+      anchor: null,
+      problem: `anchor kind ${JSON.stringify(kind)} is not one this build can compare (known: ${CORPUS_PIN_ANCHOR_KINDS.join(", ")})`,
+    });
+  }
+
+  const doi = typeof value.doi === "string" ? value.doi.trim().toLowerCase() : null;
+  if (!doi || !DOI_ID.test(doi)) {
+    return Object.freeze({ anchor: null, problem: `anchor doi ${JSON.stringify(value.doi)} is not shaped like 10.<registrant>/<suffix>` });
+  }
+
+  if (!Number.isInteger(value.record_id) || value.record_id <= 0) {
+    return Object.freeze({ anchor: null, problem: "anchor.record_id must be a positive integer" });
+  }
+
+  const version = typeof value.version === "string" ? value.version.trim() : "";
+  if (!version) return Object.freeze({ anchor: null, problem: "anchor.version must name the version the DOI resolves to" });
+
+  const digest = typeof value.evaluated_set_digest === "string" ? TAGGED_SHA256.exec(value.evaluated_set_digest.trim()) : null;
+  if (!digest) {
+    return Object.freeze({ anchor: null, problem: "anchor.evaluated_set_digest must be sha256:<64 hex characters>" });
+  }
+
+  return Object.freeze({
+    anchor: Object.freeze({
+      kind,
+      doi,
+      record_id: value.record_id,
+      version,
+      evaluated_set_digest: `sha256:${digest[1].toLowerCase()}`,
+    }),
+    problem: null,
+  });
+}
+
+/**
  * Read the pin fields out of a record. Accepts either the annex shape
- * (`{head, manifest_sha256, vectors_sha256, rows_sha256}`) or a
- * `verification.corpus` block that carries the same names.
+ * (`{head, manifest_sha256, vectors_sha256, rows_sha256, release?, anchor?}`)
+ * or a `verification.corpus` block that carries the same names.
  */
 export function readCorpusPin(record) {
   const source = record && typeof record === "object" ? record : {};
@@ -77,6 +245,12 @@ export function readCorpusPin(record) {
     const value = source[field];
     pin[field] = typeof value === "string" ? value.trim().toLowerCase() : (value ?? null);
   }
+  const release = parseCorpusRelease(source.release);
+  pin.release = release.line;
+  pin.releaseProblem = release.problem;
+  const anchor = parseCorpusAnchor(source.anchor);
+  pin.anchor = anchor.anchor;
+  pin.anchorProblem = anchor.problem;
   return pin;
 }
 
@@ -93,11 +267,72 @@ export function pinDigest(pin) {
   for (const field of CORPUS_PIN_DATA_FIELDS) {
     if (!isPinnedDigest(p[field])) return null;
   }
+  if (p.releaseProblem) return null;
   const canonical = [
     CORPUS_PIN_SCHEMA,
     ...CORPUS_PIN_DATA_FIELDS.map((field) => `${field}=${p[field]}`),
+    // The release joins the canonical string only when it is declared, so a pin
+    // minted before this dimension keeps the identity it was published with.
+    // Dropping a declared release still changes the relation (`release-changed`)
+    // even though the digest returns to its pre-release value: the digest is not
+    // the only place the change is visible, and pretending otherwise would have
+    // rewritten every pin that predates the dimension.
+    ...(p.release ? [`release=${p.release}`] : []),
   ].join("\n");
   return sha256(canonical);
+}
+
+/**
+ * Compare the anchor a pin states against the record the caller resolved.
+ *
+ * Values only: the DOI, the record it should resolve to, and the digest that
+ * record publishes for its evaluated set. Nothing here can read a record, so
+ * `anchor-unresolvable` covers all three ways the comparison has no second
+ * side — no anchor on the pin, an unreadable anchor, or a resolution that came
+ * back empty. It is deliberately not `data-changed`: no byte moved.
+ */
+function compareAnchor(pinned, observed) {
+  const pinnedAnchor = pinned.anchor;
+  const observedAnchor = observed.anchor;
+  const reasons = [];
+  let relation;
+
+  if (pinned.anchorProblem) {
+    relation = "anchor-unresolvable";
+    reasons.push(`the pin's anchor cannot be read: ${pinned.anchorProblem}`);
+  } else if (!pinnedAnchor) {
+    relation = "anchor-unresolvable";
+    reasons.push("the pin states no anchor, so there is nothing to resolve against");
+  } else if (observed.anchorProblem) {
+    relation = "anchor-unresolvable";
+    reasons.push(`the resolved anchor cannot be read: ${observed.anchorProblem}`);
+  } else if (!observedAnchor) {
+    relation = "anchor-unresolvable";
+    reasons.push(`the caller resolved ${pinnedAnchor.doi} and returned no record`);
+  } else {
+    const fields = ["doi", "record_id", "version", "evaluated_set_digest"];
+    const drifted = fields.filter((field) => pinnedAnchor[field] !== observedAnchor[field]);
+    if (drifted.length === 0) {
+      relation = "anchor-matches";
+      reasons.push(`the resolved record is ${pinnedAnchor.doi} as ${pinnedAnchor.version}, and its published digest is the one the pin states`);
+    } else {
+      relation = "anchor-stale";
+      reasons.push(
+        `the resolved record differs on ${drifted.join(", ")}: the pin states ${pinnedAnchor.doi} (${pinnedAnchor.version}), the observation is ${observedAnchor.doi} (${observedAnchor.version})`,
+      );
+    }
+  }
+
+  return Object.freeze({
+    relation,
+    doi: pinnedAnchor?.doi ?? null,
+    record_id: pinnedAnchor?.record_id ?? null,
+    version: pinnedAnchor?.version ?? null,
+    evaluated_set_digest: pinnedAnchor?.evaluated_set_digest ?? null,
+    pinned: pinnedAnchor,
+    observed: observedAnchor,
+    reasons: Object.freeze(reasons),
+  });
 }
 
 /**
@@ -126,8 +361,15 @@ export function compareCorpusPin(pinnedInput, observedInput) {
     typeof observed.head === "string" &&
     pinned.head.toLowerCase() !== observed.head.toLowerCase();
 
+  // The second dimension. It is a comparison of declarations, not of bytes: a
+  // release may move while every vector stays identical, and that is a new pin.
+  const releaseChanged =
+    !pinned.releaseProblem && !observed.releaseProblem && pinned.release !== observed.release;
+
   const unreadable = checks.filter((check) => !check.readable).map((check) => check.field);
   const moved = checks.filter((check) => check.readable && !check.same).map((check) => check.field);
+  if (pinned.releaseProblem) unreadable.push("release");
+  if (observed.releaseProblem) unreadable.push("release");
 
   let relation;
   let action;
@@ -144,6 +386,11 @@ export function compareCorpusPin(pinnedInput, observedInput) {
     action = "repin";
     exitCode = 1;
     requiresReplay = true;
+  } else if (releaseChanged) {
+    relation = "release-changed";
+    action = "repin";
+    exitCode = 1;
+    requiresReplay = false;
   } else if (headMoved) {
     relation = "head-moved-data-identical";
     action = "refresh";
@@ -158,10 +405,18 @@ export function compareCorpusPin(pinnedInput, observedInput) {
 
   const reasons = [];
   if (unreadable.length > 0) {
-    reasons.push(`unreadable digest field(s): ${unreadable.join(", ")} — a missing or malformed digest is never a match`);
+    const detail = [pinned.releaseProblem, observed.releaseProblem].filter(Boolean);
+    reasons.push(
+      `unreadable ${unreadable.includes("release") ? "field(s)" : "digest field(s)"}: ${unreadable.join(", ")} — a missing or malformed value is never a match${detail.length ? ` (${detail.join("; ")})` : ""}`,
+    );
   }
   if (moved.length > 0) {
     reasons.push(`data digest(s) moved: ${moved.join(", ")} — the pinned bytes are not the observed bytes`);
+  }
+  if (relation === "release-changed") {
+    reasons.push(
+      `release moved: ${pinned.release ?? "(none)"} → ${observed.release ?? "(none)"} — every vector is byte-identical, but the pin names a different release, so the pin identity changes and a new pin is recorded without a replay`,
+    );
   }
   if (relation === "head-moved-data-identical") {
     reasons.push(
@@ -179,9 +434,13 @@ export function compareCorpusPin(pinnedInput, observedInput) {
     exitCode,
     requiresReplay,
     headMoved,
+    releaseChanged,
+    anchor: compareAnchor(pinned, observed),
     dataIdentical: moved.length === 0 && unreadable.length === 0,
     pinnedHead: pinned.head,
     observedHead: observed.head,
+    pinnedRelease: pinned.release,
+    observedRelease: observed.release,
     pinnedDigest: pinnedDigest === null ? null : `sha256:${pinnedDigest}`,
     observedDigest: observedDigest === null ? null : `sha256:${observedDigest}`,
     checks: Object.freeze(checks.map(Object.freeze)),
@@ -190,8 +449,71 @@ export function compareCorpusPin(pinnedInput, observedInput) {
     reasons: Object.freeze(reasons),
     limits: Object.freeze([
       "Reads bytes, not history: this rule cannot say the observed head descends from the pinned one, so a rewind and a fast-forward compare alike.",
+      "A release is the caller's declaration: this rule compares the name a pin claims, it does not verify that a tag is signed or that a DOI resolves to these bytes.",
+      "An anchor is compared as values: the caller resolves the DOI and this module never fetches it. A matching anchor says the pin names the record it claims, never that the corpus can be rebuilt from that record.",
       "No network and no clock: every value compared is the caller's, and nothing is fetched, refreshed or published here.",
       "A standing pin is a statement about the data it pinned, never about the corpus's correctness, completeness or endorsement.",
+    ]),
+  });
+}
+
+/**
+ * Compare two release declarations on their own.
+ *
+ * `compareCorpusPin` answers the pin question and needs data digests to do it.
+ * This answers the second dimension alone, so a tag or DOI move can be checked
+ * and reported without carrying a corpus record — which is the question a
+ * release bump actually asks. Inputs may be a release spec (`tag:v1.2.3`) or a
+ * record that carries one under `.release`.
+ */
+export function compareCorpusRelease(pinnedInput, observedInput) {
+  const pick = (value) => {
+    if (value && typeof value === "object" && !Array.isArray(value) && !("kind" in value) && "release" in value) {
+      return value.release;
+    }
+    return value;
+  };
+  const pinned = parseCorpusRelease(pick(pinnedInput));
+  const observed = parseCorpusRelease(pick(observedInput));
+  const problems = [pinned.problem, observed.problem].filter(Boolean);
+
+  let relation;
+  let action;
+  let exitCode;
+  if (problems.length > 0) {
+    relation = "incomparable";
+    action = "pin-required";
+    exitCode = 2;
+  } else if (pinned.line !== observed.line) {
+    relation = "release-changed";
+    action = "repin";
+    exitCode = 1;
+  } else {
+    relation = "unchanged";
+    action = "none";
+    exitCode = 0;
+  }
+
+  const reasons = [];
+  if (problems.length > 0) reasons.push(`unreadable release: ${problems.join("; ")}`);
+  if (relation === "release-changed") {
+    reasons.push(
+      `release moved: ${pinned.line ?? "(none)"} → ${observed.line ?? "(none)"} — a release move is a new pin identity even when no byte changed`,
+    );
+  }
+  if (relation === "unchanged") reasons.push(`same release identity: ${pinned.line ?? "(none)"}`);
+
+  return Object.freeze({
+    schema: CORPUS_PIN_SCHEMA,
+    relation,
+    action,
+    exitCode,
+    pinnedRelease: pinned.line,
+    observedRelease: observed.line,
+    reasons: Object.freeze(reasons),
+    limits: Object.freeze([
+      "Compares declared release identities only: it does not read the corpus, the tag object or the DOI record.",
+      "A signed tag is taken as declared: verifying a signature needs keys and a network this module never has.",
     ]),
   });
 }
@@ -201,9 +523,17 @@ export function formatCorpusPinVerdict(verdict) {
   const head = verdict.headMoved
     ? `${verdict.pinnedHead ?? "?"} → ${verdict.observedHead ?? "?"}`
     : (verdict.pinnedHead ?? verdict.observedHead ?? "?");
+  const release = verdict.releaseChanged
+    ? `${verdict.pinnedRelease ?? "(none)"} → ${verdict.observedRelease ?? "(none)"}`
+    : (verdict.pinnedRelease ?? verdict.observedRelease ?? "(none)");
+  const anchor = verdict.anchor
+    ? `${verdict.anchor.relation} ${verdict.anchor.doi ?? "(none)"}`
+    : "(none)";
   return [
     `${verdict.schema} ${verdict.relation}`,
     `  head      ${head}`,
+    `  release   ${release}`,
+    `  anchor    ${anchor}`,
     `  pin       ${verdict.pinnedDigest ?? "unreadable"}`,
     `  observed  ${verdict.observedDigest ?? "unreadable"}`,
     `  action    ${verdict.action}${verdict.requiresReplay ? " (replay evidence required)" : ""}`,
@@ -321,6 +651,11 @@ export function citationVerdict(citationInput, registryInput) {
     schema: CORPUS_CITATION_SCHEMA,
     relation,
     identified,
+    // The command's exit code, decided here so the rule and the shell agree:
+    // only `identified` is a pass, and every refusal is 2 — a citation that
+    // names another corpus is not partially right, it points elsewhere.
+    exitCode: identified ? 0 : 2,
+    action: identified ? "none" : "refuse",
     citation: Object.freeze({ corpus, algorithm, digest, scope }),
     registered: entry
       ? Object.freeze({
