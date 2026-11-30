@@ -291,7 +291,7 @@ export function pinDigest(pin) {
  * side — no anchor on the pin, an unreadable anchor, or a resolution that came
  * back empty. It is deliberately not `data-changed`: no byte moved.
  */
-function compareAnchor(pinned, observed) {
+function anchorRelation(pinned, observed) {
   const pinnedAnchor = pinned.anchor;
   const observedAnchor = observed.anchor;
   const reasons = [];
@@ -323,15 +323,61 @@ function compareAnchor(pinned, observed) {
     }
   }
 
+  return { relation, reasons };
+}
+
+function compareAnchor(pinned, observed) {
+  const { relation, reasons } = anchorRelation(pinned, observed);
   return Object.freeze({
     relation,
-    doi: pinnedAnchor?.doi ?? null,
-    record_id: pinnedAnchor?.record_id ?? null,
-    version: pinnedAnchor?.version ?? null,
-    evaluated_set_digest: pinnedAnchor?.evaluated_set_digest ?? null,
-    pinned: pinnedAnchor,
-    observed: observedAnchor,
+    doi: pinned.anchor?.doi ?? null,
+    record_id: pinned.anchor?.record_id ?? null,
+    version: pinned.anchor?.version ?? null,
+    evaluated_set_digest: pinned.anchor?.evaluated_set_digest ?? null,
+    pinned: pinned.anchor,
+    observed: observed.anchor,
     reasons: Object.freeze(reasons),
+  });
+}
+
+/**
+ * Compare a pinned anchor with the record a caller resolved, on its own.
+ *
+ * This is the whole anchor question without a corpus record around it: does the
+ * DOI the pin names still resolve to the record the pin expects, carrying the
+ * digest the pin states? Inputs may be an anchor object, a record that carries
+ * one under `.anchor`, or a string the caller has not parsed yet.
+ *
+ * The exit code is decided here, beside the rule, so the shell cannot disagree
+ * with the library: 0 matches, 1 stale, 2 unresolvable. A stale anchor is not a
+ * data change and never asks for a replay.
+ */
+export function compareCorpusAnchor(pinnedInput, resolvedInput) {
+  const pick = (value) =>
+    value && typeof value === "object" && !Array.isArray(value) && !("kind" in value) && "anchor" in value
+      ? value.anchor
+      : value;
+
+  const pinned = parseCorpusAnchor(pick(pinnedInput));
+  const resolved = parseCorpusAnchor(pick(resolvedInput));
+  const { relation, reasons } = anchorRelation(pinned, resolved);
+  const exitCode = relation === "anchor-matches" ? 0 : relation === "anchor-stale" ? 1 : 2;
+
+  return Object.freeze({
+    schema: CORPUS_PIN_SCHEMA,
+    relation,
+    exitCode,
+    action: relation === "anchor-matches" ? "none" : relation === "anchor-stale" ? "refresh-anchor" : "pin-required",
+    doi: pinned.anchor?.doi ?? null,
+    version: pinned.anchor?.version ?? null,
+    evaluated_set_digest: pinned.anchor?.evaluated_set_digest ?? null,
+    pinned: pinned.anchor,
+    resolved: resolved.anchor,
+    reasons: Object.freeze(reasons),
+    limits: Object.freeze([
+      "Compares declared anchor values only: it does not fetch the DOI, the record or its files.",
+      "A matching anchor says the pin names the record it claims, never that the corpus can be rebuilt from that record.",
+    ]),
   });
 }
 

@@ -283,6 +283,13 @@ of date, not that the evidence changed. The five tests that hold this are
 `test/integrations/second-dimension.test.mjs`, written by Zambo against the
 comparator before the dimension existed.
 
+The anchor question also runs from a shell, without a corpus record:
+`node scripts/corpus-pin.mjs --anchor <anchor.json|inline-json> --resolved
+<record.json|inline-json>` prints the relation and exits 0 on `anchor-matches`,
+1 on `anchor-stale`, 2 on `anchor-unresolvable`. The stale code is 1 and not 2
+on purpose: the values were read, they disagree with the pin, and that is a
+freshness signal someone can act on — not an unreadable input.
+
 Stated limit: this reads bytes and declarations, not history. It can say the
 data is identical; it cannot say the observed head descends from the pinned one,
 and it fetches neither. A rewind and a fast-forward compare alike here, which is

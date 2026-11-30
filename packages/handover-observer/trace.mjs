@@ -192,3 +192,70 @@ export function compareDecisionTraces(left, right) {
     boundary: "DIVERGENT means a missing mover record; POLICY_DIVERGENT means two complete records whose policies disagreed. Neither is a failure of either party.",
   };
 }
+
+/**
+ * checkDeclaredPolicy(declared, trace, verdict)
+ *
+ * A bundle may declare `receiver_policy`: "hold" when one step that was not
+ * accepted holds the whole record, "carry" when that step travels as not
+ * accepted work product and the record can still proceed. This checks one
+ * trace against its own declaration, before any two traces are compared.
+ *
+ * Four answers, and none of them is inferred from prose:
+ *
+ *   "not declared"  no value on the bundle; nothing is filled in from behaviour
+ *   "no mismatch"   the trace did what its declaration allows
+ *   "mismatch"      the trace did something the declaration forbids
+ *   "can't tell"    the inputs do not carry the field this answer needs
+ *
+ * The verdict is required beside the trace: whether a step was accepted lives
+ * in `verdict.steps[].outcome`, and whether a commitment was unchecked lives in
+ * `verdict.notChecked`. A trace alone has only the mover's outcome, so reading
+ * it alone would mean guessing from the reason string, which is the failure
+ * mode this check exists to end.
+ */
+export const DECLARED_POLICY_RESULTS = Object.freeze({
+  noMismatch: "no mismatch",
+  mismatch: "mismatch",
+  notDeclared: "not declared",
+  cantTell: "can't tell",
+});
+
+export function checkDeclaredPolicy(declared, trace, verdict) {
+  if (declared === null || declared === undefined) return DECLARED_POLICY_RESULTS.notDeclared;
+  if (declared !== "hold" && declared !== "carry") {
+    throw new TypeError(`receiver_policy must be "hold" or "carry", got ${JSON.stringify(declared)}`);
+  }
+  if (!trace || typeof trace !== "object") throw new TypeError("checkDeclaredPolicy requires a decision trace");
+
+  const after = trace.decision_after?.decision ?? null;
+
+  if (after === "proceed") {
+    const steps = verdict?.steps;
+    // An empty or missing step list is not "every step was accepted": there is
+    // no acceptance to read, so the check refuses to claim one.
+    if (!Array.isArray(steps) || steps.length === 0) return DECLARED_POLICY_RESULTS.cantTell;
+    if (steps.some((step) => typeof step?.outcome !== "string")) return DECLARED_POLICY_RESULTS.cantTell;
+    if (declared === "carry") return DECLARED_POLICY_RESULTS.noMismatch;
+    // "hold" declared and the trace proceeded: allowed only if every step was
+    // accepted, because there was nothing for the policy to hold on.
+    return steps.some((step) => step.outcome !== "verified")
+      ? DECLARED_POLICY_RESULTS.mismatch
+      : DECLARED_POLICY_RESULTS.noMismatch;
+  }
+
+  const mover = trace.mover ?? null;
+  if (!mover || typeof mover.kind !== "string") return DECLARED_POLICY_RESULTS.cantTell;
+
+  // A hold driven by a step that was not accepted is exactly what "carry"
+  // forbids and exactly what "hold" requires.
+  if (mover.kind === "step") {
+    return declared === "carry" ? DECLARED_POLICY_RESULTS.mismatch : DECLARED_POLICY_RESULTS.noMismatch;
+  }
+
+  // A commitment hold is compatible with either declaration: "carry" governs
+  // steps, not commitments, and a "hold" receiver is allowed to hold here.
+  if (mover.kind === "commitment") return DECLARED_POLICY_RESULTS.noMismatch;
+
+  return DECLARED_POLICY_RESULTS.cantTell;
+}

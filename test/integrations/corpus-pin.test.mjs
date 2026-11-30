@@ -419,3 +419,75 @@ test("the citation mode is runnable: 0 when identified, 2 when refused", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the anchor mode is runnable: 0 match, 1 stale, 2 unresolvable", () => {
+  const PIN_ANCHOR = Object.freeze({
+    kind: "zenodo-version-doi",
+    doi: "10.5281/zenodo.24513883",
+    record_id: 24513883,
+    version: "1.6.1",
+    evaluated_set_digest: "sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  });
+  const PREVIOUS_ANCHOR = Object.freeze({
+    ...PIN_ANCHOR,
+    doi: "10.5281/zenodo.23677115",
+    record_id: 23677115,
+    version: "1.5.7",
+    evaluated_set_digest: "sha256:60bf73f325793e16843370cfa24903bb0d017525cb297e42bebc35857e2db0d2",
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "cg-corpus-anchor-"));
+  try {
+    const pinnedPath = join(dir, "pinned.json");
+    const samePath = join(dir, "resolved.json");
+    const stalePath = join(dir, "stale.json");
+    const emptyPath = join(dir, "empty.json");
+
+    writeFileSync(pinnedPath, JSON.stringify({ anchor: PIN_ANCHOR }, null, 2));
+    writeFileSync(samePath, JSON.stringify(PIN_ANCHOR, null, 2));
+    writeFileSync(stalePath, JSON.stringify(PREVIOUS_ANCHOR, null, 2));
+    writeFileSync(emptyPath, JSON.stringify({}, null, 2));
+
+    const run = (resolved, extra = ["--json"]) =>
+      spawnSync(process.execPath, [CLI, "--anchor", pinnedPath, "--resolved", resolved, ...extra], {
+        cwd: REPO,
+        encoding: "utf8",
+      });
+
+    const matched = run(samePath);
+    assert.equal(matched.status, 0, matched.stderr);
+    const matchedVerdict = JSON.parse(matched.stdout);
+    assert.equal(matchedVerdict.relation, "anchor-matches");
+    assert.equal(matchedVerdict.exitCode, 0);
+    assert.equal(matchedVerdict.action, "none");
+    assert.equal(matchedVerdict.doi, PIN_ANCHOR.doi);
+    assert.equal(matchedVerdict.evaluated_set_digest, PIN_ANCHOR.evaluated_set_digest);
+
+    const stale = run(stalePath);
+    assert.equal(stale.status, 1, stale.stderr);
+    const staleVerdict = JSON.parse(stale.stdout);
+    assert.equal(staleVerdict.relation, "anchor-stale");
+    assert.equal(staleVerdict.exitCode, 1);
+    assert.equal(staleVerdict.action, "refresh-anchor");
+
+    // No second side, and a malformed pin anchor, are both unresolvable — 2.
+    const empty = run(emptyPath);
+    assert.equal(empty.status, 2, empty.stderr);
+    assert.equal(JSON.parse(empty.stdout).relation, "anchor-unresolvable");
+
+    const malformed = spawnSync(
+      process.execPath,
+      [CLI, "--anchor", JSON.stringify({ ...PIN_ANCHOR, doi: "not-a-doi" }), "--resolved", samePath, "--json"],
+      { cwd: REPO, encoding: "utf8" },
+    );
+    assert.equal(malformed.status, 2, malformed.stderr);
+    assert.equal(JSON.parse(malformed.stdout).relation, "anchor-unresolvable");
+
+    // The human form states the exit it used.
+    const human = run(samePath, []);
+    assert.equal(human.status, 0, human.stderr);
+    assert.match(human.stdout, /exit\s+0 \(anchor-matches\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

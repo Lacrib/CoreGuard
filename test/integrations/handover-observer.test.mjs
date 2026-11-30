@@ -317,3 +317,69 @@ test("identical reason wording with different movers still splits on the mover",
   assert.equal(reworded.rows.find((r) => r.field === "reason").status, "DIFF");
   assert.equal(reworded.verdict, "POLICY_DIVERGENT");
 });
+
+// The declared-policy check, from the thread's four cases plus the three that
+// followed: a receiver that declares hold/carry should be checked against its
+// own declaration before any two traces are compared. Every synthetic input is
+// labelled; the real ones run the shipped pipeline end to end.
+import { checkDeclaredPolicy } from "../../packages/handover-observer/trace.mjs";
+
+const zambaVerdict = verifyHandover(ZAMBACk, { ...OBSERVER, expectedId: "e2ef637d-663e-4020-bdc9-c69fbb1fa4de" });
+const zambaTrace = buildDecisionTrace(zambaVerdict, decide(zambaVerdict));
+const adctxVerdict = verifyHandover(ADCTX, OBSERVER);
+const adctxTrace = buildDecisionTrace(adctxVerdict, decide(adctxVerdict));
+
+test("declared policy: carry, held on a step that was not accepted, is a mismatch", () => {
+  assert.equal(zambaTrace.decision_after.decision, "hold");
+  assert.equal(zambaTrace.mover.kind, "step");
+  assert.equal(checkDeclaredPolicy("carry", zambaTrace, zambaVerdict), "mismatch");
+});
+
+test("declared policy: hold, held on a step that was not accepted, is no mismatch", () => {
+  assert.equal(checkDeclaredPolicy("hold", zambaTrace, zambaVerdict), "no mismatch");
+});
+
+test("declared policy: carry, held on an unchecked commitment, is no mismatch", () => {
+  // Synthetic verdict: the shipped decide() and buildDecisionTrace() do the
+  // work, but the notChecked entry is hand-built because no fixture isolates
+  // the commitment gate.
+  const synthetic = {
+    outcome: "verified",
+    handover: { id: "synthetic-steps-digest", status: "accepted" },
+    steps: [{ index: 1, receiptId: "r1", outcome: "verified", status: "accepted" }],
+    merkle: { ok: true },
+    workflowReceipt: { outcome: "verified" },
+    notChecked: [{ scope: "steps_digest", reason: "not_checked", detail: "synthetic: no published preimage rule" }],
+    issuerClaims: { receiptChecks: { checked: 1, not_checked: 1 } },
+  };
+  const decision = decide(synthetic);
+  const trace = buildDecisionTrace(synthetic, decision);
+  assert.equal(trace.decision_after.decision, "hold");
+  assert.equal(trace.mover.kind, "commitment");
+  assert.equal(trace.mover.scope, "steps_digest");
+  assert.equal(checkDeclaredPolicy("carry", trace, synthetic), "no mismatch");
+});
+
+test("declared policy: no declaration is 'not declared', never inferred from behaviour", () => {
+  assert.equal(checkDeclaredPolicy(null, zambaTrace, zambaVerdict), "not declared");
+  assert.equal(checkDeclaredPolicy(undefined, zambaTrace, zambaVerdict), "not declared");
+});
+
+test("declared policy: hold with every step accepted and a proceed is no mismatch", () => {
+  assert.equal(adctxTrace.decision_after.decision, "proceed");
+  assert.equal(checkDeclaredPolicy("hold", adctxTrace, adctxVerdict), "no mismatch");
+});
+
+test("declared policy: hold with one step not accepted and a proceed is a mismatch", () => {
+  // Synthetic pair in the shipped trace shape: decide() never emits proceed
+  // with a not_checked step, so the trace is hand-built to exercise the branch.
+  const verdict = { steps: [{ index: 1, outcome: "not_checked" }, { index: 2, outcome: "verified" }] };
+  const trace = { decision_after: { decision: "proceed" }, mover: null };
+  assert.equal(checkDeclaredPolicy("hold", trace, verdict), "mismatch");
+});
+
+test("declared policy: hold with an empty step list is 'can't tell', not a pass", () => {
+  const trace = { decision_after: { decision: "proceed" }, mover: null };
+  assert.equal(checkDeclaredPolicy("hold", trace, { steps: [] }), "can't tell");
+  assert.throws(() => checkDeclaredPolicy("maybe", trace, { steps: [] }), /hold.*carry/);
+});

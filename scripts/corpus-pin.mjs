@@ -14,6 +14,7 @@
  * Usage:
  *   node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--json] [--out <file>]
  *   node scripts/corpus-pin.mjs --citation <citation.json|inline-json> --registry <registry.json> [--json] [--out <file>]
+ *   node scripts/corpus-pin.mjs --anchor <anchor.json|inline-json> --resolved <anchor.json|inline-json> [--json] [--out <file>]
  *
  * A pin record carries `{head, manifest_sha256, vectors_sha256, rows_sha256, release?}`
  * (the annex's `verification.corpus` shape, or a file that contains one).
@@ -31,6 +32,8 @@
  *
  * Exit, citation mode: 0 = identified (corpus, algorithm, digest and scope agree)
  *                      2 = refused (every other relation)
+ *
+ * Exit, anchor mode:   0 = anchor-matches, 1 = anchor-stale, 2 = anchor-unresolvable
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,6 +41,7 @@ import { resolve } from "node:path";
 
 import {
   citationVerdict,
+  compareCorpusAnchor,
   compareCorpusPin,
   formatCitationVerdict,
   formatCorpusPinVerdict,
@@ -49,6 +53,7 @@ function usage(code = 2) {
     [
       "node scripts/corpus-pin.mjs --pinned <record.json> --observed <record.json> [--release <spec>] [--json] [--out <file>]",
       "node scripts/corpus-pin.mjs --citation <citation.json|inline-json> --registry <registry.json> [--json] [--out <file>]",
+      "node scripts/corpus-pin.mjs --anchor <anchor.json|inline-json> --resolved <anchor.json|inline-json> [--json] [--out <file>]",
       "",
       "  --pinned    the corpus record a verifier already pins",
       "  --observed  the corpus record just read",
@@ -56,11 +61,14 @@ function usage(code = 2) {
       "              tag:v1.2.3, tag:v1.2.3:signed, or doi:10.5281/zenodo.1234567",
       "  --citation  the citation to identify: a JSON file, or the JSON itself",
       "  --registry  a JSON registry of corpora (array, or {corpora: [...]})",
+      "  --anchor    the anchor the pin states: an anchor object or a record with .anchor",
+      "  --resolved  the record the caller resolved the DOI to",
       "  --json      print the verdict as JSON",
       "  --out       also write the verdict to this path",
       "",
       "Pin exit:      0 = pin stands, 1 = data or release moved (repin), 2 = incomparable.",
       "Citation exit: 0 = identified, 2 = refused (never a partial pass).",
+      "Anchor exit:   0 = anchor-matches, 1 = anchor-stale, 2 = anchor-unresolvable.",
     ].join("\n"),
   );
   process.exit(code);
@@ -88,14 +96,14 @@ function readRecord(path) {
   return parsed;
 }
 
-/** A citation is a JSON file when the path exists, otherwise inline JSON. */
-function readCitation(raw) {
+/** A JSON argument is a file when the path exists, otherwise inline JSON. */
+function readJsonArg(raw, label) {
   const asPath = resolve(raw);
   const text = existsSync(asPath) ? readFileSync(asPath, "utf8") : raw;
   try {
     return JSON.parse(text);
   } catch (error) {
-    fail(`citation is neither a readable file nor JSON: ${error.message}`);
+    fail(`${label} is neither a readable file nor JSON: ${error.message}`);
   }
 }
 
@@ -116,6 +124,8 @@ let observedPath = null;
 let releaseSpec = null;
 let citationArg = null;
 let registryPath = null;
+let anchorArg = null;
+let resolvedArg = null;
 let asJson = false;
 let outPath = null;
 
@@ -126,6 +136,8 @@ for (let i = 0; i < args.length; i += 1) {
   else if (arg === "--release") releaseSpec = args[++i];
   else if (arg === "--citation") citationArg = args[++i];
   else if (arg === "--registry") registryPath = args[++i];
+  else if (arg === "--anchor") anchorArg = args[++i];
+  else if (arg === "--resolved") resolvedArg = args[++i];
   else if (arg === "--json") asJson = true;
   else if (arg === "--out") outPath = args[++i];
   else {
@@ -134,11 +146,30 @@ for (let i = 0; i < args.length; i += 1) {
   }
 }
 
+if (anchorArg !== null || resolvedArg !== null) {
+  if (anchorArg === null || resolvedArg === null) {
+    fail("--anchor and --resolved are both required in anchor mode");
+  }
+  const verdict = compareCorpusAnchor(readJsonArg(anchorArg, "anchor"), readJsonArg(resolvedArg, "resolved"));
+  if (outPath) writeFileSync(resolve(outPath), `${JSON.stringify(verdict, null, 2)}\n`);
+  if (asJson) console.log(JSON.stringify(verdict, null, 2));
+  else {
+    console.log(`${verdict.schema} ${verdict.relation}`);
+    console.log(`  pinned    ${verdict.doi ?? "(none)"}${verdict.version ? ` v${verdict.version}` : ""}`);
+    console.log(`  resolved  ${verdict.resolved ? `${verdict.resolved.doi} v${verdict.resolved.version}` : "(none)"}`);
+    console.log(`  digest    ${verdict.evaluated_set_digest ?? "(none)"}`);
+    for (const reason of verdict.reasons) console.log(`  reason    ${reason}`);
+    for (const limit of verdict.limits) console.log(`  limit     ${limit}`);
+    console.log(`  exit      ${verdict.exitCode} (${verdict.relation})`);
+  }
+  process.exit(verdict.exitCode);
+}
+
 if (citationArg !== null || registryPath !== null) {
   if (citationArg === null || registryPath === null) {
     fail("--citation and --registry are both required in citation mode");
   }
-  const verdict = citationVerdict(readCitation(citationArg), readRegistry(registryPath));
+  const verdict = citationVerdict(readJsonArg(citationArg, "citation"), readRegistry(registryPath));
   if (outPath) writeFileSync(resolve(outPath), `${JSON.stringify(verdict, null, 2)}\n`);
   if (asJson) console.log(JSON.stringify(verdict, null, 2));
   else {
