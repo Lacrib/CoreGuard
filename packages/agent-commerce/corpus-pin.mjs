@@ -82,6 +82,10 @@ export const CORPUS_PIN_RELATIONS = Object.freeze([
   "release-changed",
   "data-changed",
   "incomparable",
+  // Only the release gate can produce these two: at publishing time a stale or
+  // unresolvable anchor is a failure, while a compare reports it and stands.
+  "release-anchor-stale",
+  "release-anchor-unresolvable",
 ]);
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -387,8 +391,15 @@ export function compareCorpusAnchor(pinnedInput, resolvedInput) {
  * `pinned` is the record a verifier already trusts; `observed` is what was just
  * read. Returns a frozen record with the relation, the per-field comparison, a
  * named action, and exit code 0 / 1 / 2 so a CI step can use it directly.
+ *
+ * `anchorGate` is the release switch, and it is off by default on purpose. At
+ * release time the pin is published, so a stale anchor means the citation goes
+ * out naming a version it no longer means, and an unresolvable anchor means
+ * there is no honest "no observation" state to publish. Both fail there. In an
+ * ordinary compare, a stale anchor moves no byte: it is reported in `anchor`
+ * and the pin still stands with exit 0.
  */
-export function compareCorpusPin(pinnedInput, observedInput) {
+export function compareCorpusPin(pinnedInput, observedInput, { anchorGate = false } = {}) {
   const pinned = readCorpusPin(pinnedInput);
   const observed = readCorpusPin(observedInput);
 
@@ -411,6 +422,8 @@ export function compareCorpusPin(pinnedInput, observedInput) {
   // release may move while every vector stays identical, and that is a new pin.
   const releaseChanged =
     !pinned.releaseProblem && !observed.releaseProblem && pinned.release !== observed.release;
+
+  const anchorVerdict = compareAnchor(pinned, observed);
 
   const unreadable = checks.filter((check) => !check.readable).map((check) => check.field);
   const moved = checks.filter((check) => check.readable && !check.same).map((check) => check.field);
@@ -449,7 +462,25 @@ export function compareCorpusPin(pinnedInput, observedInput) {
     requiresReplay = false;
   }
 
+  // The release gate: only an otherwise-standing pin is turned into a failure by
+  // the anchor. A moved byte is already a repin, and reporting it as an anchor
+  // problem would send the reader to the wrong fix.
+  const anchorBlocked = anchorGate && exitCode === 0 && anchorVerdict.relation !== "anchor-matches";
+  if (anchorBlocked) {
+    relation = anchorVerdict.relation === "anchor-stale" ? "release-anchor-stale" : "release-anchor-unresolvable";
+    action = anchorVerdict.relation === "anchor-stale" ? "refresh-anchor" : "pin-required";
+    exitCode = anchorVerdict.relation === "anchor-stale" ? 1 : 2;
+    requiresReplay = false;
+  }
+
   const reasons = [];
+  if (anchorBlocked) {
+    reasons.push(
+      anchorVerdict.relation === "anchor-stale"
+        ? "release gate: the anchor is stale, so publishing this pin would cite a version it no longer means — refresh the anchor before release"
+        : "release gate: the anchor cannot be resolved, and at release there is no honest no-observation state — resolve it before publishing",
+    );
+  }
   if (unreadable.length > 0) {
     const detail = [pinned.releaseProblem, observed.releaseProblem].filter(Boolean);
     reasons.push(
@@ -481,7 +512,8 @@ export function compareCorpusPin(pinnedInput, observedInput) {
     requiresReplay,
     headMoved,
     releaseChanged,
-    anchor: compareAnchor(pinned, observed),
+    anchor: anchorVerdict,
+    anchorGate: Object.freeze({ active: Boolean(anchorGate), blocked: anchorBlocked }),
     dataIdentical: moved.length === 0 && unreadable.length === 0,
     pinnedHead: pinned.head,
     observedHead: observed.head,
@@ -497,6 +529,7 @@ export function compareCorpusPin(pinnedInput, observedInput) {
       "Reads bytes, not history: this rule cannot say the observed head descends from the pinned one, so a rewind and a fast-forward compare alike.",
       "A release is the caller's declaration: this rule compares the name a pin claims, it does not verify that a tag is signed or that a DOI resolves to these bytes.",
       "An anchor is compared as values: the caller resolves the DOI and this module never fetches it. A matching anchor says the pin names the record it claims, never that the corpus can be rebuilt from that record.",
+      "The anchor gate is a release switch, not a comparison rule: off by default so a stale anchor never reads as a repin, and on only where the pin is about to be published.",
       "No network and no clock: every value compared is the caller's, and nothing is fetched, refreshed or published here.",
       "A standing pin is a statement about the data it pinned, never about the corpus's correctness, completeness or endorsement.",
     ]),

@@ -55,7 +55,7 @@ const PINNED = Object.freeze({
 
 const withHead = (head, data = PINNED) => ({ ...data, head });
 
-test("the schema names five relations and three data fields, and head is not one of them", () => {
+test("the schema names seven relations and three data fields, and head is not one of them", () => {
   assert.equal(CORPUS_PIN_SCHEMA, "CG-CORPUS-PIN/1");
   assert.deepEqual([...CORPUS_PIN_DATA_FIELDS], ["manifest_sha256", "vectors_sha256", "rows_sha256"]);
   assert.deepEqual([...CORPUS_PIN_RELATIONS], [
@@ -64,6 +64,8 @@ test("the schema names five relations and three data fields, and head is not one
     "release-changed",
     "data-changed",
     "incomparable",
+    "release-anchor-stale",
+    "release-anchor-unresolvable",
   ]);
   assert.equal(CORPUS_PIN_DATA_FIELDS.includes("head"), false);
 });
@@ -487,6 +489,139 @@ test("the anchor mode is runnable: 0 match, 1 stale, 2 unresolvable", () => {
     const human = run(samePath, []);
     assert.equal(human.status, 0, human.stderr);
     assert.match(human.stdout, /exit\s+0 \(anchor-matches\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * The release switch. Zambo's rule on #175: a stale anchor must not move a
+ * compare, because no byte moved; but at release the pin is published, so a
+ * stale anchor ships a citation that names a version it no longer means, and an
+ * unresolvable one ships an unobserved claim. Strict there, report-only here.
+ */
+test("a stale anchor stands in a compare and blocks a release", () => {
+  const PIN_ANCHOR = Object.freeze({
+    kind: "zenodo-version-doi",
+    doi: "10.5281/zenodo.24513883",
+    record_id: 24513883,
+    version: "1.6.1",
+    evaluated_set_digest: "sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  });
+  const PREVIOUS_ANCHOR = Object.freeze({
+    ...PIN_ANCHOR,
+    doi: "10.5281/zenodo.23677115",
+    record_id: 23677115,
+    version: "1.5.7",
+    evaluated_set_digest: "sha256:60bf73f325793e16843370cfa24903bb0d017525cb297e42bebc35857e2db0d2",
+  });
+
+  const pinned = { ...PINNED, anchor: PIN_ANCHOR };
+  const stale = { ...PINNED, anchor: PREVIOUS_ANCHOR };
+
+  const compared = compareCorpusPin(pinned, stale);
+  assert.equal(compared.relation, "unchanged");
+  assert.equal(compared.exitCode, 0);
+  assert.equal(compared.requiresReplay, false);
+  assert.equal(compared.anchor.relation, "anchor-stale");
+  assert.deepEqual(compared.anchorGate, { active: false, blocked: false });
+
+  const gated = compareCorpusPin(pinned, stale, { anchorGate: true });
+  assert.equal(gated.relation, "release-anchor-stale");
+  assert.equal(gated.action, "refresh-anchor");
+  assert.equal(gated.exitCode, 1);
+  assert.equal(gated.requiresReplay, false);
+  assert.deepEqual(gated.anchorGate, { active: true, blocked: true });
+  assert.ok(gated.reasons.some((reason) => reason.includes("release gate")));
+
+  const matched = compareCorpusPin(pinned, { ...PINNED, anchor: PIN_ANCHOR }, { anchorGate: true });
+  assert.equal(matched.relation, "unchanged");
+  assert.equal(matched.exitCode, 0);
+  assert.equal(matched.anchorGate.blocked, false);
+});
+
+test("an unresolvable anchor is an incomparable release, never a pass and never a repin", () => {
+  const PIN_ANCHOR = Object.freeze({
+    kind: "zenodo-version-doi",
+    doi: "10.5281/zenodo.24513883",
+    record_id: 24513883,
+    version: "1.6.1",
+    evaluated_set_digest: "sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  });
+  const pinned = { ...PINNED, anchor: PIN_ANCHOR };
+  const noAnchor = { ...PINNED };
+
+  const gated = compareCorpusPin(pinned, noAnchor, { anchorGate: true });
+  assert.equal(gated.relation, "release-anchor-unresolvable");
+  assert.equal(gated.action, "pin-required");
+  assert.equal(gated.exitCode, 2);
+  assert.equal(gated.requiresReplay, false);
+  assert.ok(gated.reasons.some((reason) => reason.includes("no honest no-observation state")));
+
+  // Report-only: the same absence leaves a compare standing.
+  const compared = compareCorpusPin(pinned, noAnchor);
+  assert.equal(compared.relation, "unchanged");
+  assert.equal(compared.exitCode, 0);
+});
+
+test("the release gate never relabels a moved byte as an anchor problem", () => {
+  const PIN_ANCHOR = Object.freeze({
+    kind: "zenodo-version-doi",
+    doi: "10.5281/zenodo.24513883",
+    record_id: 24513883,
+    version: "1.6.1",
+    evaluated_set_digest: "sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  });
+  const gated = compareCorpusPin(
+    { ...PINNED, anchor: PIN_ANCHOR },
+    { ...PINNED, rows_sha256: "0".repeat(64) },
+    { anchorGate: true },
+  );
+  assert.equal(gated.relation, "data-changed");
+  assert.equal(gated.exitCode, 1);
+  assert.equal(gated.requiresReplay, true);
+  assert.equal(gated.anchorGate.blocked, false);
+});
+
+test("the CLI's --release-anchor is the switch, and leaving it off keeps the compare report-only", () => {
+  const PIN_ANCHOR = Object.freeze({
+    kind: "zenodo-version-doi",
+    doi: "10.5281/zenodo.24513883",
+    record_id: 24513883,
+    version: "1.6.1",
+    evaluated_set_digest: "sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2",
+  });
+  const PREVIOUS_ANCHOR = Object.freeze({
+    ...PIN_ANCHOR,
+    doi: "10.5281/zenodo.23677115",
+    record_id: 23677115,
+    version: "1.5.7",
+    evaluated_set_digest: "sha256:60bf73f325793e16843370cfa24903bb0d017525cb297e42bebc35857e2db0d2",
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "cg-corpus-release-anchor-"));
+  try {
+    const pinnedPath = join(dir, "pinned.json");
+    const stalePath = join(dir, "stale.json");
+    writeFileSync(pinnedPath, JSON.stringify({ ...PINNED, anchor: PIN_ANCHOR }, null, 2));
+    writeFileSync(stalePath, JSON.stringify({ ...PINNED, anchor: PREVIOUS_ANCHOR }, null, 2));
+
+    const compare = spawnSync(process.execPath, [CLI, "--pinned", pinnedPath, "--observed", stalePath, "--json"], {
+      cwd: REPO,
+      encoding: "utf8",
+    });
+    assert.equal(compare.status, 0, compare.stderr);
+    assert.equal(JSON.parse(compare.stdout).relation, "unchanged");
+
+    const release = spawnSync(
+      process.execPath,
+      [CLI, "--pinned", pinnedPath, "--observed", stalePath, "--release-anchor", "--json"],
+      { cwd: REPO, encoding: "utf8" },
+    );
+    assert.equal(release.status, 1, release.stderr);
+    const verdict = JSON.parse(release.stdout);
+    assert.equal(verdict.relation, "release-anchor-stale");
+    assert.equal(verdict.anchorGate.blocked, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

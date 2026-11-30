@@ -290,6 +290,19 @@ The anchor question also runs from a shell, without a corpus record:
 on purpose: the values were read, they disagree with the pin, and that is a
 freshness signal someone can act on — not an unreadable input.
 
+Comparison and publication ask different questions, so the anchor has one
+switch scoped to the second: `--release-anchor` (or `{ anchorGate: true }`). In
+an ordinary compare it is off, and a stale anchor is reported beside a pin that
+still stands at exit 0 — no byte moved, so nothing was repinned. At release the
+pin is about to be published, and a stale anchor would ship a citation naming a
+version it no longer means even with every digest identical; an unresolvable
+anchor would ship a claim nobody observed. There the gate fails the pin:
+the stale relation exits 1 with `refresh-anchor`, and the unresolvable one
+exits 2 with `pin-required`. Neither demands a
+replay, because the fix is the citation, not the bytes. The gate only applies
+to a pin that otherwise stands: a moved digest stays `data-changed` and is never
+relabelled as an anchor problem.
+
 Stated limit: this reads bytes and declarations, not history. It can say the
 data is identical; it cannot say the observed head descends from the pinned one,
 and it fetches neither. A rewind and a fast-forward compare alike here, which is
