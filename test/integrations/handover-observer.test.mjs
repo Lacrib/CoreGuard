@@ -358,6 +358,20 @@ test("declared policy: carry, held on an unchecked commitment, is no mismatch", 
   assert.equal(trace.mover.kind, "commitment");
   assert.equal(trace.mover.scope, "steps_digest");
   assert.equal(checkDeclaredPolicy("carry", trace, synthetic), "no mismatch");
+
+  // Two replacement fixtures for a proposed single-row variant that conflated
+  // two cases (not a new test; existing count unchanged). Synthetic, shipped
+  // shape; nothing shipped pushes a `steps_digest` notChecked or `not_checked`
+  // today, and `not_checked` is not required. Matching is by scope; only
+  // `outside_scope` is skipped; `carry` is about steps, not commitments.
+  const commitmentTrace = { decision_after: { decision: "hold" }, mover: { kind: "commitment", scope: "steps_digest", index: null, receipt_id: null, outcome: null, status: null, reason: "steps_digest check failed" } };
+  // 1) an in-scope `not_attempted` entry that caused the hold -> no mismatch (scope matching, not prose):
+  const notAttempted = { steps: [{ index: 1, outcome: "verified" }], notChecked: [{ scope: "steps_digest", reason: "not_attempted", detail: "commitment hold" }] };
+  assert.equal(checkDeclaredPolicy("carry", commitmentTrace, notAttempted), "no mismatch");
+  assert.equal(checkDeclaredPolicy("hold", commitmentTrace, notAttempted), "no mismatch");
+  // 2) an `outside_scope` entry for another receiver's hold trace -> can't tell (only outside_scope is skipped):
+  const outsideScope = { steps: [{ index: 1, outcome: "verified" }], notChecked: [{ scope: "steps_digest", reason: "outside_scope", detail: "another receiver's hold trace" }] };
+  assert.equal(checkDeclaredPolicy("carry", commitmentTrace, outsideScope), "can't tell");
 });
 
 test("declared policy: no declaration is 'not declared', never inferred from behaviour", () => {
