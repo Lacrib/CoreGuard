@@ -70,6 +70,11 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
     receiver_kind: "our_own_policy",
     receiver_note:
       "the receiver is our own published policy (receiver.mjs), not an independent agent; no third party has consumed this verdict",
+    // The declared receiving policy, when the bundle carried one. hold/carry is
+    // recorded here so it appears in the trace output; checkDeclaredPolicy
+    // reads it back from this field.
+    receiver_policy: verdict.handover?.receiver_policy ?? verdict.handover?.receiverPolicy ?? null,
+    receiverPolicy: verdict.handover?.receiverPolicy ?? verdict.handover?.receiver_policy ?? null,
     policy: {
       baseline: baselinePolicy,
       after: decision.policy ?? null,
@@ -119,6 +124,8 @@ function findMover(verdict, after) {
       reason,
     };
   }
+  // steps_digest and metadata_hash are described in mover.scope when the mover
+  // is a commitment; the field that carries that description is `scope`.
   const scope = /steps_digest/.test(reason)
     ? "steps_digest"
     : /metadata_hash/.test(reason)
@@ -222,6 +229,23 @@ export const DECLARED_POLICY_RESULTS = Object.freeze({
 });
 
 export function checkDeclaredPolicy(declared, trace, verdict) {
+  // The declaration may be passed explicitly (the original call shape) or read
+  // from a trace/bundle that now carries receiver_policy. Accept
+  // checkDeclaredPolicy(trace, verdict) and checkDeclaredPolicy(trace) as well,
+  // so a record that declares hold/carry can be checked from itself.
+  if (declared && typeof declared === "object" && !Array.isArray(declared)
+      && (Object.prototype.hasOwnProperty.call(declared, "trace_version")
+        || Object.prototype.hasOwnProperty.call(declared, "decision_after")
+        || Object.prototype.hasOwnProperty.call(declared, "receiver_policy")
+        || Object.prototype.hasOwnProperty.call(declared, "receiverPolicy"))) {
+    const candidateVerdict = trace;
+    const candidateTrace = declared;
+    trace = candidateTrace;
+    verdict = candidateVerdict;
+    declared = candidateTrace.receiver_policy ?? candidateTrace.receiverPolicy
+      ?? candidateVerdict?.handover?.receiver_policy ?? candidateVerdict?.handover?.receiverPolicy
+      ?? null;
+  }
   if (declared === null || declared === undefined) return DECLARED_POLICY_RESULTS.notDeclared;
   if (declared !== "hold" && declared !== "carry") {
     throw new TypeError(`receiver_policy must be "hold" or "carry", got ${JSON.stringify(declared)}`);

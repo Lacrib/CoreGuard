@@ -87,7 +87,8 @@ differing `reason` stays review context rather than a deciding row. A missing
 or null mover is `DIVERGENT` — a missing record fails loud. Two complete records
 with both movers present and different decisions are `POLICY_DIVERGENT`. The
 label is chosen from mover provenance only; prose never decides it. Neither
-label is a failure of either party.
+label is a failure of either party. When the mover is a commitment, the field
+that describes `steps_digest` or `metadata_hash` is `mover.scope`.
 
 On the two records: zamback `proceed → hold` (step 18 refused, operation
 `not_checked`), adctx `proceed → proceed`. The second result matters as much as

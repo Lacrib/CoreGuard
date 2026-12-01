@@ -292,6 +292,16 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
       status: typeof bundle.status === "string" ? bundle.status : null,
       kind: typeof bundle.kind === "string" ? bundle.kind : null,
       recipientType: typeof bundle.recipient_type === "string" ? bundle.recipient_type : null,
+      // A handover may declare the receiving policy it expects: "hold" when one
+      // not-checked step holds the whole record, "carry" when that step
+      // travels as not-checked work product. Read here so it appears in the
+      // record; checkDeclaredPolicy compares the trace against it.
+      receiverPolicy: typeof bundle.receiver_policy === "string"
+        ? bundle.receiver_policy
+        : (typeof bundle.receiverPolicy === "string" ? bundle.receiverPolicy : null),
+      receiver_policy: typeof bundle.receiver_policy === "string"
+        ? bundle.receiver_policy
+        : (typeof bundle.receiverPolicy === "string" ? bundle.receiverPolicy : null),
       createdAt: typeof bundle.created_at === "string" ? bundle.created_at : null,
       stepCount: rawSteps.length,
       refusedReceiptIds: refused,
