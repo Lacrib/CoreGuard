@@ -53,6 +53,7 @@
     "ladder:reputation": "node scripts/ladder/reputation.mjs",
     "ladder:reputation:write": "node scripts/ladder/reputation.mjs --write",
     "verify:levels": "node scripts/ladder/verification-levels.mjs --self-check",
+    "zk:envelope": "node scripts/zk-envelope-demo.mjs",
     "integration:states": "node scripts/ladder/integration-states.mjs --self-check",
     "partner:sandbox": "node scripts/partner-sandbox.mjs",
     "attack-lab": "node scripts/attack-lab.mjs",
