@@ -46,6 +46,7 @@
     "count": 40,
     "names": [
       "acp-interop-mapping",
+      "agent-authority-scope-check",
       "agent-purchase-guard",
       "agent-spend-control",
       "agent-treasury-ops",

@@ -29,6 +29,30 @@
       "bytes": 2802
     },
     {
+      "dir": "agent-authority-scope-check",
+      "name": "agent-authority-scope-check",
+      "description": "Use when an agent or subagent requests a new capability and you need to prove its authority is inherited, scoped and unexpired.",
+      "intro": "Use when an agent or subagent requests a new capability and you need to prove its authority is inherited, scoped and unexpired.",
+      "whenToUse": [
+        "use when an agent or subagent requests a new capability and you need to prove its authority is inherited, scoped and unexpired.",
+        "When outputs must be fail-closed and auditable.",
+        "When you need evidence for a human decision, not an automatic execution.",
+        "When a claim must stay inside a caller-supplied, offline boundary."
+      ],
+      "tools": [
+        "coreguard_verify_payment_authorization_chain",
+        "coreguard_verify_agent_authority_intersection",
+        "coreguard_verify_delegation_chain",
+        "coreguard_create_incident_war_room",
+        "coreguard_freeze_agent",
+        "coreguard_audit_transaction"
+      ],
+      "boundaries": "",
+      "path": "skills/agent-authority-scope-check/SKILL.md",
+      "digest": "sha256:2453eb776a5ff1b447088b5806b310f9e8487dcb420666d2aa3b9d53db966ed5",
+      "bytes": 1805
+    },
+    {
       "dir": "agent-purchase-guard",
       "name": "agent-purchase-guard",
       "description": "Use when an agent is about to spend money, submit an order, or sign a payment authorization, and you need the approval bound to exact bytes and the execution verified before anything is called successful.",

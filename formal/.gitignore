@@ -1,0 +1,3 @@
+# TLC writes these next to the module when it runs; they are not sources.
+states/
+*.dot

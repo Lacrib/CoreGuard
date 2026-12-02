@@ -791,7 +791,7 @@ function section(tool, example) {
   );
   lines.push("");
   lines.push("```json");
-  lines.push(outBody.length > 1800 ? outBody.slice(0, 1800) + "\n… (abridged — full object is returned by the server)" : outBody);
+  lines.push(outBody.length > 1800 ? outBody.slice(0, 1800).trimEnd() + "\n… (abridged — full object is returned by the server)" : outBody);
   lines.push("```");
   if (volatileHits.n > 0) {
     lines.push("");

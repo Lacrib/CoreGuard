@@ -1,0 +1,193 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CG-ZK/1 wire surface",
+    "version": "0.1.0",
+    "description": "The minimal HTTP surface for CG-ZK/1: seal an envelope, verify it against an expectation, and read the scope. Reference implementation: scripts/zk-api-stub.mjs — a local stub with no persistence, no auth, no keys and no network egress. zkClaim is NONE and proofBackend is NOT_BUILT on every response; no operation can raise a verdict above NOT_PROVEN for a proof.",
+    "x-protocol": "CG-ZK/1",
+    "x-status": "RESEARCH",
+    "x-zkClaim": "NONE",
+    "x-proofBackend": "NOT_BUILT",
+    "x-l4Claimable": false
+  },
+  "servers": [{ "url": "http://127.0.0.1:8788", "description": "Local stub (loopback, ephemeral)" }],
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Scope of the deployment, including what it cannot do",
+        "responses": {
+          "200": {
+            "description": "Scope and limits",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+          }
+        }
+      }
+    },
+    "/v1/seal": {
+      "post": {
+        "operationId": "seal",
+        "summary": "Produce a canonical envelope, or the code that refused it",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SealRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Envelope sealed. This is a binding, not a proof.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SealResponse" } } }
+          },
+          "400": {
+            "description": "Refused before an envelope existed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "413": {
+            "description": "Request body over the 64 KiB cap",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/v1/verify": {
+      "post": {
+        "operationId": "verify",
+        "summary": "Check binding against an expectation; the proof axis stays NOT_PROVEN",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VerifyRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "A verdict. A verification failure is not an HTTP failure.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VerifyResponse" } } }
+          },
+          "400": {
+            "description": "Malformed request: no envelope, or not JSON",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Domain": {
+        "type": "object",
+        "required": ["chainId", "networkDomain", "protocolVersion", "policyHash", "receiptCommitment", "circuitVersion"],
+        "additionalProperties": false,
+        "properties": {
+          "chainId": { "type": "integer", "minimum": 1 },
+          "networkDomain": { "type": "string", "example": "core-dao:mainnet" },
+          "protocolVersion": { "type": "string", "example": "CGEP/1" },
+          "policyHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "receiptCommitment": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "circuitVersion": { "type": "string", "example": "cgzk1/execution/0.0.0-unimplemented" }
+        }
+      },
+      "SealRequest": {
+        "type": "object",
+        "required": ["proofFamily", "privacyMode", "proofSystemId", "domain", "publicInputs"],
+        "properties": {
+          "proofFamily": { "type": "string", "enum": ["PRIVATE_EXECUTION_VERIFICATION", "PRIVATE_SPENDING_LIMITS", "PRIVATE_AGENT_AUTHORIZATION"] },
+          "privacyMode": { "type": "string", "enum": ["SELECTIVE_PRIVACY", "FULL_PRIVATE_EXECUTION", "ADAPTIVE_PRIVACY"] },
+          "proofSystemId": { "type": "string", "enum": ["GROTH16", "PLONK_HALO2", "STARK"] },
+          "domain": { "$ref": "#/components/schemas/Domain" },
+          "publicInputs": { "type": "object", "additionalProperties": true, "description": "Public by definition. Witness-class names are refused: PUBLIC_INPUTS_LEAK." },
+          "disclosures": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "Envelope": {
+        "type": "object",
+        "description": "Canonical sealed envelope: body plus three tagged digests.",
+        "required": ["schema", "protocol", "proofFamily", "privacyMode", "proofSystem", "domain", "domainDigest", "publicInputs", "publicInputsDigest", "envelopeDigest", "zkClaim", "proofBackend"],
+        "properties": {
+          "schema": { "type": "string" },
+          "protocol": { "type": "string", "example": "CG-ZK/1" },
+          "proofFamily": { "type": "string" },
+          "privacyMode": { "type": "string" },
+          "proofSystem": { "type": "object", "properties": { "id": { "type": "string" }, "status": { "type": "string", "enum": ["NOT_BUILT"] } } },
+          "domain": { "$ref": "#/components/schemas/Domain" },
+          "domainDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "publicInputs": { "type": "object" },
+          "publicInputsDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "disclosures": { "type": "array", "items": { "type": "string" } },
+          "envelopeDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "zkClaim": { "type": "string", "enum": ["NONE"] },
+          "proofBackend": { "type": "string", "enum": ["NOT_BUILT"] }
+        }
+      },
+      "SealResponse": {
+        "type": "object",
+        "required": ["ok", "envelope", "zkClaim", "proofBackend"],
+        "properties": {
+          "ok": { "type": "boolean", "enum": [true] },
+          "envelope": { "$ref": "#/components/schemas/Envelope" },
+          "zkClaim": { "type": "string", "enum": ["NONE"] },
+          "proofBackend": { "type": "string", "enum": ["NOT_BUILT"] }
+        }
+      },
+      "VerifyRequest": {
+        "type": "object",
+        "required": ["envelope"],
+        "properties": {
+          "envelope": { "$ref": "#/components/schemas/Envelope" },
+          "expectation": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Fields that must match the envelope's domain. A mismatch is INVALID with a named code.",
+            "properties": {
+              "chainId": { "type": "integer" },
+              "networkDomain": { "type": "string" },
+              "protocolVersion": { "type": "string" },
+              "policyHash": { "type": "string" },
+              "receiptCommitment": { "type": "string" },
+              "circuitVersion": { "type": "string" }
+            }
+          }
+        }
+      },
+      "VerifyResponse": {
+        "type": "object",
+        "required": ["bindingVerdict", "verdict", "code", "l4Verdict", "zkClaim", "proofBackend"],
+        "properties": {
+          "bindingVerdict": { "type": "string", "enum": ["VERIFIED", "INVALID"] },
+          "verdict": { "type": "string", "enum": ["NOT_PROVEN", "INVALID"], "description": "Never VERIFIED: no verifier exists." },
+          "code": { "type": "string", "nullable": true, "enum": ["PROOF_BACKEND_ABSENT", "DOMAIN_MISMATCH", "COMMITMENT_MISMATCH", "POLICY_MISMATCH", "CIRCUIT_VERSION_MISMATCH", "ENVELOPE_INVALID", "PROOF_SYSTEM_UNKNOWN", "PROOF_FAMILY_UNKNOWN", "PRIVACY_MODE_UNKNOWN", "L4_CLAIM_UNSUPPORTED", null] },
+          "l4Verdict": { "type": "string", "enum": ["INCONCLUSIVE"] },
+          "zkClaim": { "type": "string", "enum": ["NONE"] },
+          "proofBackend": { "type": "string", "enum": ["NOT_BUILT"] },
+          "checks": { "type": "object", "additionalProperties": { "type": "boolean" } },
+          "envelopeDigest": { "type": "string", "nullable": true }
+        }
+      },
+      "Refusal": {
+        "type": "object",
+        "required": ["ok", "code"],
+        "properties": {
+          "ok": { "type": "boolean", "enum": [false] },
+          "code": { "type": "string" },
+          "reason": { "type": "string" },
+          "zkClaim": { "type": "string", "enum": ["NONE"] },
+          "proofBackend": { "type": "string", "enum": ["NOT_BUILT"] }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["protocol", "status", "zkClaim", "proofBackend", "l4Claimable", "operations", "limits"],
+        "properties": {
+          "protocol": { "type": "string", "enum": ["CG-ZK/1"] },
+          "protocolVersion": { "type": "string" },
+          "status": { "type": "string", "enum": ["RESEARCH"] },
+          "zkClaim": { "type": "string", "enum": ["NONE"] },
+          "proofBackend": { "type": "string", "enum": ["NOT_BUILT"] },
+          "l4Claimable": { "type": "boolean", "enum": [false] },
+          "operations": { "type": "array", "items": { "type": "string" } },
+          "families": { "type": "array", "items": { "type": "string" } },
+          "privacyModes": { "type": "array", "items": { "type": "string" } },
+          "proofSystems": { "type": "array", "items": { "type": "string" } },
+          "limits": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

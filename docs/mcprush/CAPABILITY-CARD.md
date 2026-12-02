@@ -68,6 +68,7 @@ listing, review or buyer package instead of typing a version or a tool count.
     "count": 40,
     "names": [
       "acp-interop-mapping",
+      "agent-authority-scope-check",
       "agent-purchase-guard",
       "agent-spend-control",
       "agent-treasury-ops",
