@@ -298,6 +298,91 @@ test("the release command is real: canonical line, move, and garbage each by exi
   assert.equal(JSON.parse(garbage.stdout).relation, "incomparable");
 });
 
+/**
+ * The `@<record.json>` spec: a release read out of a record rather than typed
+ * on the command line. Two facts have to hold for that path to be safe — the
+ * record's own `.release` is what gets read (not a lookalike field beside it),
+ * and a record that names no release is a refusal, not an empty pass.
+ */
+test("a --release @record.json reads the record's own .release", () => {
+  const RELEASE_CLI = join(REPO, "scripts", "corpus-release.mjs");
+  const runRelease = (...args) => spawnSync(process.execPath, [RELEASE_CLI, ...args, "--json"], { cwd: REPO, encoding: "utf8" });
+  const dir = mkdtempSync(join(tmpdir(), "cg-corpus-release-record-"));
+  try {
+    const recordPath = join(dir, "record.json");
+    writeFileSync(
+      recordPath,
+      JSON.stringify(
+        {
+          schema: "CG-CORPUS-PIN/1",
+          release: { kind: "tag", id: "v1.2.3", signed: true },
+          // Lookalikes that sit next to `.release`: none of them is the release,
+          // and reading any of them would be a silent substitution.
+          releaseLine: "tag:v9.9.9:signed",
+          version: "v9.9.9",
+          tag: "v9.9.9",
+        },
+        null,
+        2,
+      ),
+    );
+
+    const fromFile = runRelease("--release", `@${recordPath}`);
+    assert.equal(fromFile.status, 0, fromFile.stderr);
+    const verdict = JSON.parse(fromFile.stdout);
+    assert.equal(verdict.release, "tag:v1.2.3:signed");
+    assert.equal(verdict.relation, "unchanged");
+    assert.equal(verdict.action, "none");
+    assert.equal(verdict.exitCode, 0);
+    assert.equal(verdict.problem, null);
+
+    // The record is only a carrier: the file form must agree with the literal.
+    const literal = runRelease("--release", "tag:v1.2.3:signed");
+    assert.equal(literal.status, 0, literal.stderr);
+    assert.equal(JSON.parse(literal.stdout).release, verdict.release);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a --release @record.json with no release exits 2, never 0 with `(none)`", () => {
+  const RELEASE_CLI = join(REPO, "scripts", "corpus-release.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "cg-corpus-release-norelease-"));
+  try {
+    const recordPath = join(dir, "record.json");
+    writeFileSync(
+      recordPath,
+      JSON.stringify({ schema: "CG-CORPUS-PIN/1", digest: `sha256:${"0".repeat(64)}`, head: "de36cfd" }, null, 2),
+    );
+
+    const asJson = spawnSync(process.execPath, [RELEASE_CLI, "--release", `@${recordPath}`, "--json"], {
+      cwd: REPO,
+      encoding: "utf8",
+    });
+    assert.equal(asJson.status, 2, asJson.stderr);
+    const verdict = JSON.parse(asJson.stdout);
+    assert.equal(verdict.relation, "incomparable");
+    assert.equal(verdict.action, "pin-required");
+    assert.equal(verdict.exitCode, 2);
+    assert.equal(verdict.release, null);
+    assert.match(verdict.problem, /carries no \.release/);
+
+    // Same refusal on the human channel: the reason is named, not implied.
+    const asText = spawnSync(process.execPath, [RELEASE_CLI, "--release", `@${recordPath}`], { cwd: REPO, encoding: "utf8" });
+    assert.equal(asText.status, 2);
+    assert.match(asText.stderr, /carries no \.release/);
+
+    // A record whose `.release` is explicitly null is the same finding.
+    const nullPath = join(dir, "null-release.json");
+    writeFileSync(nullPath, JSON.stringify({ schema: "CG-CORPUS-PIN/1", release: null }, null, 2));
+    const nullRelease = spawnSync(process.execPath, [RELEASE_CLI, "--release", `@${nullPath}`], { cwd: REPO, encoding: "utf8" });
+    assert.equal(nullRelease.status, 2);
+    assert.match(nullRelease.stderr, /carries a null \.release/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ── CG-CITE/1 ──
 //
 // The two corpora here are the ones the SEP #329 thread actually contains, and

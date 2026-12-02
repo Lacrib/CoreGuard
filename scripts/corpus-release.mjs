@@ -49,16 +49,53 @@ function usage(code = 2) {
   process.exit(code);
 }
 
+/**
+ * A record that names no release is a problem, not an absence.
+ *
+ * Folding "the file was readable and says nothing about a release" into "no
+ * release stated" would make a typo or a truncated record exit 0 with
+ * `release (none)` — the same upgrade the module refuses for a malformed spec.
+ * So a file that carries no `.release` stops here, with a reason, at exit 2.
+ */
+function missingRelease(path, detail) {
+  const problem = `record ${path} ${detail}`;
+  const verdict = Object.freeze({
+    schema: "CG-CORPUS-PIN/1",
+    relation: "incomparable",
+    action: "pin-required",
+    exitCode: 2,
+    release: null,
+    problem,
+    limits: [
+      "Explains a declared release identity; it does not fetch the tag or resolve the DOI.",
+      "A signed tag is taken as declared: verifying a signature needs keys this command never holds.",
+    ],
+  });
+  if (process.argv.slice(2).includes("--json")) console.log(JSON.stringify(verdict, null, 2));
+  else console.error(`corpus-release: ${problem}`);
+  process.exit(2);
+}
+
 /** A spec is either a literal string or a JSON file that carries `.release`. */
 function readSpec(raw) {
   if (!raw.startsWith("@")) return raw;
   const path = resolve(raw.slice(1));
-  const parsed = JSON.parse(readFileSync(path, "utf8"));
-  if (parsed && typeof parsed === "object" && "release" in parsed) return parsed.release;
-  if (parsed && typeof parsed === "object" && parsed.verification && parsed.verification.corpus) {
-    return parsed.verification.corpus.release ?? null;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    missingRelease(path, `is not readable as JSON (${error.message})`);
   }
-  return null;
+  if (parsed && typeof parsed === "object" && "release" in parsed) {
+    if (parsed.release === null || parsed.release === undefined) missingRelease(path, "carries a null .release");
+    return parsed.release;
+  }
+  if (parsed && typeof parsed === "object" && parsed.verification && parsed.verification.corpus) {
+    const nested = parsed.verification.corpus.release;
+    if (nested === null || nested === undefined) missingRelease(path, "carries no verification.corpus.release");
+    return nested;
+  }
+  missingRelease(path, "carries no .release");
 }
 
 const args = process.argv.slice(2);

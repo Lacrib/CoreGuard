@@ -1,8 +1,8 @@
 {
-  "measuredAtUtc": "2026-12-01T23:37:23Z",
-  "gitCommit": "9952df738e123489e559a94a54f88638210dfe59",
-  "commitsAheadOfV060": 721,
-  "testsTotal": 2392,
+  "measuredAtUtc": "2026-12-02T00:58:12Z",
+  "gitCommit": "304609e8c5fba35ee6737a0d463c712298e725bf",
+  "commitsAheadOfV060": 723,
+  "testsTotal": 2418,
   "boundaryAudit": {
     "filesScanned": 1824,
     "violations": 0,
