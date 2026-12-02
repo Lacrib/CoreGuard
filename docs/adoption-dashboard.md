@@ -31,8 +31,8 @@ authorized step appends a milestone; they are never invented upward.
 
 | Surface | Value |
 |---|---|
-| Claims tracked | 31 |
-| Claims by status | VERIFIED 19 · UNKNOWN 6 · HYPOTHESIS 0 · RESEARCH 1 · GATED 3 · NOT_PERFORMED 2 |
+| Claims tracked | 35 |
+| Claims by status | VERIFIED 21 · UNKNOWN 6 · HYPOTHESIS 0 · RESEARCH 3 · GATED 3 · NOT_PERFORMED 2 |
 | Claims depending on an external outcome | undefined |
 | Claim-ceiling violations | 0 |
 | Badges issued to anyone | 0 |
