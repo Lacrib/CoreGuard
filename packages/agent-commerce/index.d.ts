@@ -207,10 +207,16 @@ export interface ExecutionVerdict {
  * default ledger is process-local (durable single-use anchoring NOT_BUILT —
  * pass an external `consumedSet` for cross-session consumption control).
  */
+/** A consumption ledger may be synchronous (Set, AC-CS/1) or asynchronous (a shared/remote store). */
+export interface ConsumptionLedger {
+  has(id: string): boolean | Promise<boolean>;
+  add(id: string): unknown | Promise<unknown>;
+}
+
 export declare function verifyExecution(
   consent: ConsentRecord,
   trace: DeclaredTrace,
-  options?: { consumedSet?: { has(id: string): boolean; add(id: string): unknown } },
+  options?: { consumedSet?: ConsumptionLedger },
 ): Promise<ExecutionVerdict>;
 
 // ---------------------------------------------------------------------------
@@ -306,6 +312,8 @@ export interface ConsumptionStore {
   boundary: string;
   has(id: string): boolean;
   add(id: string): ConsumptionStore;
+  /** Atomic cross-process claim: true only for the caller that added the id. */
+  tryAdd(id: string): boolean;
   delete(id: string): boolean;
   clear(): void;
   readonly size: number;
@@ -550,6 +558,125 @@ export declare function aer1Outcome(parsed: Aer1Parsed, options?: { anchor?: Anc
 
 export declare function aer1SelfCheck(): Readonly<{
   ok: boolean;
+  checks: ReadonlyArray<{ name: string; pass: boolean }>;
+}>;
+
+// ---------------------------------------------------------------------------
+// CG-OBS/1 — the observation ledger. A verification is an event, not a property
+// of the run: one immutable record per (observer, read), with the bytes that
+// observer recomputed, the read time that observer held, and a named reason
+// wherever a check did not happen.
+// ---------------------------------------------------------------------------
+
+export const OBSERVATION_VERSION: "CG-OBS/1";
+export type CheckOutcome =
+  | "verified"
+  | "verification_failed"
+  | "not_checked"
+  | "absent"
+  | "unresolvable_record";
+export const CHECK_OUTCOMES: readonly CheckOutcome[];
+export const NOT_CHECKED_REASONS: readonly string[];
+export const OBSERVATION_CODES: Readonly<Record<string, string>>;
+
+export interface ObservationInput {
+  observer: string;
+  scope?: string | null;
+  action_id: string;
+  record_id?: string | null;
+  subject_digest: string;
+  observed_digest?: string | null;
+  outcome: CheckOutcome;
+  code?: string | null;
+  reason?: string | null;
+  checked_at: string;
+  action_at?: string | null;
+  evidence?: Record<string, unknown> | null;
+}
+
+export interface ObservationEvent {
+  observation_version: "CG-OBS/1";
+  observation_id: string;
+  observer: string;
+  scope: string | null;
+  action_id: string;
+  record_id: string | null;
+  subject_digest: string;
+  observed_digest: string | null;
+  outcome: CheckOutcome;
+  code: string | null;
+  reason: string | null;
+  checked_at: string;
+  action_at: string | null;
+  evidence: Readonly<Record<string, unknown>> | null;
+}
+
+export interface ObservationRecording {
+  ok: boolean;
+  code: string | null;
+  detail?: string | null;
+  event: ObservationEvent | null;
+}
+
+export interface ObservationLedger {
+  observation_version: "CG-OBS/1";
+  events: readonly ObservationEvent[];
+}
+
+export interface ObservationAppend {
+  ok: boolean;
+  code: string | null;
+  detail: string | null;
+  ledger: ObservationLedger;
+  event: ObservationEvent | null;
+  duplicate?: boolean;
+}
+
+export interface ObservedAccrual {
+  observation_version: "CG-OBS/1";
+  action_id: string | null;
+  events: number;
+  observers: ReadonlyArray<{
+    observer: string;
+    latest_outcome: CheckOutcome;
+    latest_code: string | null;
+    latest_reason: string | null;
+    latest_checked_at: string;
+    scopes: readonly string[];
+    reads: number;
+    observation_ids: readonly string[];
+  }>;
+  verified_by: readonly string[];
+  not_checked_by: ReadonlyArray<{ observer: string; reason: string | null; at: string }>;
+  failed_by?: readonly string[];
+  absent_by?: readonly string[];
+  first_read_at: string | null;
+  first_verified_at?: string | null;
+  last_read_at: string | null;
+  composite: CheckOutcome;
+  contested: boolean;
+  executions: 1;
+  detail: string | null;
+}
+
+export declare function parseInstant(value: unknown): { ms: number; lexeme: string } | null;
+export declare function observationId(event: ObservationEvent): string;
+export declare function recordObservation(input: ObservationInput): ObservationRecording;
+export declare function createLedger(): ObservationLedger;
+export declare function appendObservation(ledger: ObservationLedger, input: ObservationInput): ObservationAppend;
+export declare function buildLedger(
+  inputs?: ObservationInput[],
+): Readonly<{ ok: boolean; code: string | null; detail: string | null; ledger: ObservationLedger }>;
+export declare function accrueObservations(
+  ledger: ObservationLedger,
+  options?: { action_id?: string; subject_digest?: string },
+): ObservedAccrual;
+export declare function describeAccrual(accrual: ObservedAccrual): string;
+export declare function observationsSelfCheck(): Readonly<{
+  ok: boolean;
+  observationVersion: string;
+  outcomes: readonly CheckOutcome[];
+  reasons: readonly string[];
   checks: ReadonlyArray<{ name: string; pass: boolean }>;
 }>;
 
@@ -923,3 +1050,265 @@ export declare function explainDecision(input: { decision: PaymentDecision["deci
 export declare function decisionMatrix(): readonly PaymentDecision[];
 export declare function assertDecisionInvariants(): Readonly<{ ok: boolean; violations: readonly string[]; rows: number }>;
 export declare function decisionSelfCheck(): Readonly<{ ok: boolean; checks: ReadonlyArray<{ name: string; pass: boolean }> }>;
+
+// ---------------------------------------------------------------------------
+// CGCP/1 — self-hosted Policy & Evidence Control Plane.
+// BUILT: agents, immutable policy versions, approvals, rolling spend windows,
+// execution and verification ledgers, revocation, hash-chained audit, an
+// authenticated HTTP API and a CLI.
+// NOT_BUILT: multi-tenant RBAC/SSO/SCIM, distributed HA/consensus, KMS/HSM,
+// managed SLA, payment custody. Single host, single API key, file-backed.
+// ---------------------------------------------------------------------------
+
+export const CONTROL_PLANE_VERSION: "CGCP/1";
+export const CONTROL_PLANE_SCHEMA: "coreguard.control-plane/1";
+export const CONTROL_PLANE_BOUNDARY: string;
+export const CONTROL_PLANE_DECISION_REASONS: readonly string[];
+
+export interface ControlPlanePolicySpec {
+  spendLimitMinor: string | null;
+  dailyLimitMinor: string | null;
+  totalLimitMinor: string | null;
+  requireApprovalAboveMinor: string | null;
+  currency: string | null;
+  allowMerchants: string[];
+  denyMerchants: string[];
+  allowAddresses: string[];
+  denyAddresses: string[];
+  rules: unknown[];
+}
+
+export interface ControlPlanePolicyVersion {
+  version: number;
+  hash: string;
+  at: string;
+  note: string | null;
+  spec: ControlPlanePolicySpec;
+}
+
+export interface ControlPlaneAgent {
+  id: string;
+  name?: string | null;
+  status: "active" | "inactive" | "revoked";
+  policyId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ControlPlanePolicy {
+  id: string;
+  name: string;
+  status: "active" | "inactive" | "revoked";
+  currentVersion: number;
+  versions: ControlPlanePolicyVersion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ControlPlaneApproval {
+  id: string;
+  agentId: string;
+  policyId: string | null;
+  merchant: string | null;
+  address: string | null;
+  amountMinor: string | null;
+  currency: string | null;
+  status: "pending" | "approved" | "rejected";
+  requestedAt: string;
+  requestedBy: string | null;
+  expiresAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  reason: string | null;
+  hash: string | null;
+}
+
+export interface ControlPlaneDecision {
+  version: string;
+  allowed: boolean;
+  reasons: string[];
+  checks: Record<string, unknown>;
+  agentId: string | null;
+  policyId: string | null;
+  policyVersion: number | null;
+  merchant: string | null;
+  address: string | null;
+  amountMinor: string | null;
+  currency: string | null;
+  approvalId: string | null;
+  at: string;
+  boundary: string;
+}
+
+export interface ControlPlaneExecution {
+  id: string;
+  agentId: string | null;
+  policyId: string | null;
+  policyVersion: number | null;
+  merchant: string | null;
+  address: string | null;
+  amountMinor: string | null;
+  currency: string | null;
+  approvalId: string | null;
+  receiptId: string | null;
+  verdict: string | null;
+  orderRef: string | null;
+  at: string;
+  decisionHash: string;
+  hash: string;
+}
+
+export interface ControlPlaneSpendSummary {
+  agentId: string | null;
+  policyId: string | null;
+  executions: number;
+  rolling24hMinor: string;
+  totalMinor: string;
+  boundary: string;
+}
+
+export interface ControlPlaneCommitResult {
+  committed: boolean;
+  duplicate: boolean;
+  reasons?: string[];
+  executionId: string;
+  execution?: ControlPlaneExecution;
+  decision?: ControlPlaneDecision;
+  spend?: { agentId: string | null; policyId: string | null; rolling24hMinor: string; totalMinor: string };
+  boundary: string;
+}
+
+export interface ControlPlaneAuditEntry {
+  seq: number;
+  type: string;
+  at: string;
+  detail: unknown;
+  prevHash: string;
+  hash: string;
+}
+
+export interface ControlPlaneChainStatus {
+  ok: boolean;
+  length: number;
+  brokenAt: number | null;
+  reason: string | null;
+  headHash: string;
+}
+
+export interface ControlPlaneAuditReport {
+  version: string;
+  schema: string;
+  boundary: string;
+  generatedAt: string;
+  counts: Record<string, number>;
+  chain: ControlPlaneChainStatus;
+  agents: ControlPlaneAgent[];
+  policies: Array<ControlPlanePolicy & { active: ControlPlanePolicyVersion | null }>;
+  revocations: Array<{ agentId: string; reason: string; at: string }>;
+  recentExecutions: ControlPlaneExecution[];
+  recentVerifications: Array<Record<string, unknown>>;
+  recentAudit: ControlPlaneAuditEntry[];
+  reportHash: string;
+}
+
+export interface ControlPlaneLedgerVerification {
+  ok: boolean;
+  chain: ControlPlaneChainStatus;
+  executions: number;
+  executionHashesOk: boolean;
+  approvals: number;
+  approvalHashesOk: boolean;
+  boundary: string;
+}
+
+// CG-ME/1 - Machine Economy Wave 1 (deterministic offline, no custody/broadcast/network)
+export declare const MACHINE_ECONOMY_VERSION: string;
+export declare const MACHINE_ECONOMY_BOUNDARY: string;
+export declare function parseX402Challenge(input?: any): any;
+export declare function authorizeX402Payment(input?: any): any;
+export declare function verifyX402Settlement(input?: any): any;
+export declare function reconcilePayment(input?: any): any;
+export declare function meterAgentUsage(input?: any): any;
+export declare function registerMachine(input?: any): any;
+export declare function createMachineTask(input?: any): any;
+export declare function verifyTelemetry(input?: any): any;
+export declare function verifyTaskCompletion(input?: any): any;
+export declare function verifyDelegationChain(input?: any): any;
+export declare function machineEconomySelfCheck(): Array<[string, boolean]>;
+
+export interface ControlPlane {
+  version: string;
+  schema: string;
+  boundary: string;
+  storePath: string;
+  upsertAgent(agent: Partial<ControlPlaneAgent> & { id: string }): ControlPlaneAgent;
+  getAgent(agentId: string): ControlPlaneAgent | null;
+  listAgents(): ControlPlaneAgent[];
+  bindPolicy(agentId: string, policyId: string): ControlPlaneAgent;
+  revokeAgent(agentId: string, reason?: string): ControlPlaneAgent;
+  upsertPolicy(policy: Partial<ControlPlanePolicySpec> & { id: string; name?: string; status?: string; note?: string | null }): ControlPlanePolicy;
+  getPolicy(policyId: string): ControlPlanePolicy | null;
+  listPolicies(): ControlPlanePolicy[];
+  revokePolicy(policyId: string, reason?: string): ControlPlanePolicy;
+  requestApproval(request: { agentId: string; id?: string; policyId?: string | null; merchant?: string | null; address?: string | null; amountMinor?: string | null; currency?: string | null; requestedBy?: string | null; expiresAt?: string | null }): ControlPlaneApproval;
+  decideApproval(approvalId: string, decision: { decision: "approved" | "rejected"; decidedBy?: string | null; reason?: string | null }): ControlPlaneApproval;
+  getApproval(approvalId: string): ControlPlaneApproval | null;
+  recordApproval(approval: Record<string, unknown> & { id: string; agentId: string }): Record<string, unknown>;
+  evaluate(request: { agentId?: string | null; policyId?: string | null; merchant?: string | null; address?: string | null; amountMinor?: string | null; currency?: string | null; approvalId?: string | null }): ControlPlaneDecision;
+  authorize(request: { agentId?: string | null; policyId?: string | null; merchant?: string | null; address?: string | null; amountMinor?: string | null; currency?: string | null; approvalId?: string | null }): ControlPlaneDecision & { decisionId: string };
+  commitExecution(execution: { agentId: string; id?: string; policyId?: string | null; merchant?: string | null; address?: string | null; amountMinor: string; currency?: string | null; approvalId?: string | null; receiptId?: string | null; verdict?: string | null; orderRef?: string | null }): ControlPlaneCommitResult;
+  recordExecution(execution: Record<string, unknown> & { id: string }): Record<string, unknown>;
+  recordVerification(verification: Record<string, unknown>): Record<string, unknown>;
+  listExecutions(input?: { limit?: number }): ControlPlaneExecution[];
+  listVerifications(input?: { limit?: number }): Array<Record<string, unknown>>;
+  spend(input?: { agentId?: string | null; policyId?: string | null }): ControlPlaneSpendSummary;
+  auditReport(input?: { limit?: number }): ControlPlaneAuditReport;
+  verifyLedger(): ControlPlaneLedgerVerification;
+  getState(): Record<string, unknown>;
+}
+
+export declare function createControlPlane(input: {
+  storePath: string;
+  now?: () => Date;
+  lockTimeoutMs?: number;
+  staleLockMs?: number;
+}): ControlPlane;
+
+export declare function verifyAuditChain(state: unknown): ControlPlaneChainStatus;
+
+export declare function createControlPlaneHandler(input: {
+  controlPlane: ControlPlane;
+  apiKey: string;
+  maxBodyBytes?: number;
+}): (req: unknown, res: unknown) => Promise<void>;
+
+export declare function createControlPlaneServer(input: {
+  controlPlane: ControlPlane;
+  apiKey: string;
+  maxBodyBytes?: number;
+}): unknown;
+
+export declare function startControlPlaneServer(input: {
+  storePath?: string;
+  apiKey: string;
+  port?: number;
+  host?: string;
+  controlPlane?: ControlPlane | null;
+  maxBodyBytes?: number;
+}): Promise<{
+  server: unknown;
+  controlPlane: ControlPlane;
+  url: string;
+  port: number;
+  close(): Promise<void>;
+}>;
+
+// CGCP/1 MCP Wave 2 mapping tools
+export declare const CGCP_MCP_BOUNDARY: string;
+export declare function createIntent(input?: any): any;
+export declare function issueReceipt(input?: any): any;
+export declare function verifyCgcpReceipt(input?: any): any;
+export declare function checkLimits(input?: any): any;
+export declare function revokeConsent(input?: any): any;
+export declare function auditTransaction(input?: any): any;

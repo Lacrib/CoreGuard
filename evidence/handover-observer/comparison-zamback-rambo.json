@@ -1,0 +1,62 @@
+{
+  "spec": "CG-HANDOVER-TRACE-COMPARE/1",
+  "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+  "left": {
+    "origin": "evidence/handover-observer/trace-zamback-e2ef637d.json",
+    "trace_digest": "sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474",
+    "decision_before": "proceed",
+    "decision_after": "hold",
+    "mover": {
+      "kind": "step",
+      "index": 18,
+      "receipt_id": "d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+      "outcome": "not_checked",
+      "status": "refused",
+      "tool": "handover",
+      "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused"
+    }
+  },
+  "right": {
+    "origin": "https://gist.github.com/zambodotdev/12a635011673da01918a64c758a8ab82",
+    "trace_sha256": "sha256:117f8b579fd9cfb3cf633ab7fa85a94e3cc29bc7f37e4cbe903088cb5eb2384d",
+    "trace_digest": null,
+    "decision_before": "proceed",
+    "decision_after": "hold",
+    "mover": null
+  },
+  "rows": [
+    {
+      "field": "handover_id",
+      "left": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+      "right": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+      "status": "MATCH"
+    },
+    {
+      "field": "decision_before",
+      "left": "proceed",
+      "right": "proceed",
+      "status": "MATCH"
+    },
+    {
+      "field": "decision_after",
+      "left": "hold",
+      "right": "hold",
+      "status": "MATCH"
+    },
+    {
+      "field": "reason",
+      "left": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused",
+      "right": "steps_digest reported not_checked by the independent observer (no published preimage rule): the commitment binding all 41 steps cannot be recomputed by the receiver, so the step sequence is bound only by the issuer's record; step[18] receipt d36b7021-90eb-4a1f-9ea4-60d5bc45540b: recorded status is refused; the receipt bytes verify, the operation did not complete (carried as not accepted work product, gate 3)",
+      "status": "DIFF"
+    },
+    {
+      "field": "mover",
+      "left": "step:18:d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+      "right": "commitment:steps_digest:",
+      "status": "DIFF"
+    }
+  ],
+  "verdict": "DIVERGENT",
+  "note": "verdict_digest is not compared: it binds a verdict to its read time and observer; recompute each digest from its report instead.",
+  "boundary": "comparison of two published traces; the right-hand trace is quoted with its source URL and byte digest, not adopted or endorsed, and no partnership, funding or external adoption is claimed"
+}
