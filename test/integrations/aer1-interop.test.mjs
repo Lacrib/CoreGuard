@@ -33,10 +33,40 @@ test("AER-1 interop: pins, id-binding agreement, and no false reject", () => {
 });
 
 test("AER-1 interop: the published table matches the code and the known defect count", () => {
-  // This is the number to lower when the missing checks land, never to raise.
-  // The corpus classifies 37 records as invalid; CG-AER1/1 refuses 6 of them
-  // outright and accepts the other 21 (plus 1 invalid-profile record).
-  assert.equal(report.totals.falseAccept, 22, "false accepts must not grow; fix the checks and lower this pin");
+  // This is the number to keep at zero. The corpus classifies 37 records as
+  // invalid and CG-AER1/1 now refuses every one of them; a regression adds a
+  // name here instead of passing quietly.
+  assert.equal(report.totals.falseAccept, 0, "false accepts must stay at zero");
+  assert.equal(report.totals.falseReject, 0, "a timeline family must not be refused as a whole");
+  assert.equal(report.totals.notChecked, 0, "every pinned vector now has a computed verdict");
+
+  // The three timeline families are judged now; the corpus expectation is met
+  // for every vector, which is what moved these rows out of not-checked.
+  const byPath = Object.fromEntries(report.families.map((f) => [f.path, f]));
+  assert.deepEqual(
+    {
+      chainV1: [byPath["base/chain-vectors.json"].agree, byPath["base/chain-vectors.json"].vectors],
+      chainV07: [byPath["base/chain-vectors-v07.json"].agree, byPath["base/chain-vectors-v07.json"].vectors],
+      commitment: [byPath["base/commitment-vectors.json"].agree, byPath["base/commitment-vectors.json"].vectors],
+      workflow: [byPath["workflow-merkle-seq-output-v1.json"].agree, byPath["workflow-merkle-seq-output-v1.json"].vectors],
+    },
+    { chainV1: [7, 7], chainV07: [28, 28], commitment: [8, 8], workflow: [8, 8] },
+  );
+  // Merkle (9 vectors / 12 kit checks), unicode (5), schema 0.4 (21 records)
+  // and the anchor layer (8 family vectors + 6 anchored records) are judged.
+  // The 100 → 49 → 14 → 0 arithmetic is measured, never relabelled.
+  assert.deepEqual(
+    {
+      merkle: [byPath["base/merkle-vectors.json"].agree, byPath["base/merkle-vectors.json"].vectors],
+      unicode: [byPath["base/unicode-vectors.json"].agree, byPath["base/unicode-vectors.json"].vectors],
+      anchor: [byPath["base/anchor-vectors.json"].agree, byPath["base/anchor-vectors.json"].vectors],
+      anchored: Object.entries(byPath).filter(([p]) => p.startsWith("base/test-vectors/anchored/")).reduce((n, [, f]) => n + f.agree, 0),
+      agree: report.totals.agree,
+      falseAccept: report.totals.falseAccept,
+    },
+    { merkle: [9, 9], unicode: [5, 5], anchor: [8, 8], anchored: 6, agree: 143, falseAccept: 0 },
+  );
+  assert.deepEqual(report.falseAccepts.map((f) => f.name), []);
 
   assert.equal(report.pairs.live.name, "receipt-03-live");
   assert.equal(report.pairs.live.verdict, "pass");
@@ -45,6 +75,19 @@ test("AER-1 interop: the published table matches the code and the known defect c
   assert.equal(report.pairs.swap.id.verdict, "mismatched");
   assert.equal(report.pairs.swap.drift?.field, "receipt.id");
 
+  // The joined column comes from the reference kit's own run, vendored and
+  // pinned: 143 vectors, 146 checks, the same evaluated-set digest, and no
+  // vector name from a judged family that the corpus does not carry.
+  assert.equal(report.kitPins.vectors, 143);
+  assert.equal(report.kitPins.checks, 146);
+  assert.equal(report.kitPins.footerDigest, SET_DIGEST);
+  assert.equal(report.kitPins.commit, "e04e4c91d4630a2e0ceb4e12c48accacac10155e");
+  assert.deepEqual(report.kitJoin.orphans, []);
+  const divergences = Object.values(report.kitJoin.rows).flatMap((row) => row.divergences);
+  assert.deepEqual(divergences.map((d) => d.name), [], "a verdict divergence must be named on the page, not swallowed");
+
   const page = readFileSync(PAGE, "utf8");
+  assert.match(page, /commit `e04e4c91d4630a2e0ceb4e12c48accacac10155e`/);
+  assert.match(page, /sha256:eb6cec8cf8d927c6af0460913fbf82ae1e2ae021b2cdde295b4d7c3aa4b29cd9/);
   assert.equal(page, render(report), "docs/AER1-INTEROP-TABLE.md is stale — run: node scripts/aer1-interop.mjs --write");
 });

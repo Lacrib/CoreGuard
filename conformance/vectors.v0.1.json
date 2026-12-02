@@ -1,0 +1,535 @@
+{
+  "schema": "CG-ZK-1-CONFORMANCE/0.1",
+  "protocol": "CG-ZK/1",
+  "protocolVersion": "0.1",
+  "protocolStatus": "RESEARCH",
+  "zkClaim": "NONE",
+  "proofBackend": "NOT_BUILT",
+  "note": "No circuit, prover or verifier exists. Every expectation here is about the binding layer and its refusals, never about a proof.",
+  "digestAlgorithm": "sha256 over the canonical body of the envelope, prefix-tagged (see spec/zk-proof-envelope-v0.1.md)",
+  "runnerContract": {
+    "inputs": "Each vector carries `envelope` (or `input` for kind=seal) plus `expectation`.",
+    "compare": "Reproduce `expected.bindingVerdict`, `expected.verdict`, `expected.code` and `expected.l4Verdict` exactly.",
+    "digests": "Recompute `envelopeDigest`, `domainDigest` and `publicInputsDigest` and compare byte for byte.",
+    "divergence": "A disagreement is a finding with a repro, never a silent reconciliation.",
+    "forbidden": "Do not add a passing verdict for a proof. There is no backend behind this corpus."
+  },
+  "count": 12,
+  "vectors": [
+    {
+      "id": "valid/private_execution_verification/core-dao",
+      "description": "A sealed PRIVATE_EXECUTION_VERIFICATION envelope binds to its own receipt, policy and circuit on Core DAO, and still says NOT_PROVEN.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_EXECUTION_VERIFICATION",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "execution-matches-authorization",
+          "claim": "conformance/private_execution_verification"
+        },
+        "publicInputsDigest": "sha256:336387b1e8de57796c7c4e56e29c494efe2dce51c89708eb9fb0b03dd26d30a7",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:db813930b3d488522ff4ec7af452d1837da0a768ce0eb96499f6df8a7bd6f65d"
+      },
+      "expectation": {
+        "chainId": 1116,
+        "networkDomain": "core-dao:mainnet",
+        "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+        "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+        "circuitVersion": "cgzk1/execution/0.0.0-unimplemented",
+        "protocolVersion": "CGEP/1"
+      },
+      "expected": {
+        "bindingVerdict": "VERIFIED",
+        "verdict": "NOT_PROVEN",
+        "code": "PROOF_BACKEND_ABSENT",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "valid/private_spending_limits/core-dao",
+      "description": "A sealed PRIVATE_SPENDING_LIMITS envelope binds to its own receipt, policy and circuit on Core DAO, and still says NOT_PROVEN.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_SPENDING_LIMITS",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "spend-within-policy-limit",
+          "claim": "conformance/private_spending_limits"
+        },
+        "publicInputsDigest": "sha256:843b30c348978988bf030bcaf07727173dd328887ecb9ccca796d56bd76e6c12",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:37796098bbae1fc479252519edeebf4f20a7662be9ca725deb75165262c4d14e"
+      },
+      "expectation": {
+        "chainId": 1116,
+        "networkDomain": "core-dao:mainnet",
+        "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+        "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+        "circuitVersion": "cgzk1/execution/0.0.0-unimplemented",
+        "protocolVersion": "CGEP/1"
+      },
+      "expected": {
+        "bindingVerdict": "VERIFIED",
+        "verdict": "NOT_PROVEN",
+        "code": "PROOF_BACKEND_ABSENT",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "valid/private_agent_authorization/core-dao",
+      "description": "A sealed PRIVATE_AGENT_AUTHORIZATION envelope binds to its own receipt, policy and circuit on Core DAO, and still says NOT_PROVEN.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_AGENT_AUTHORIZATION",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "agent-authority-chain-valid",
+          "claim": "conformance/private_agent_authorization"
+        },
+        "publicInputsDigest": "sha256:69f832fbc67a4f3e11248dd9fe5f13118a1abab183906ca9851d71d0b9dfbe03",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:2c98bc8f4b6d688cadd0ec1a4d121d2792c76f765b4009c1543948c828840034"
+      },
+      "expectation": {
+        "chainId": 1116,
+        "networkDomain": "core-dao:mainnet",
+        "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+        "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+        "circuitVersion": "cgzk1/execution/0.0.0-unimplemented",
+        "protocolVersion": "CGEP/1"
+      },
+      "expected": {
+        "bindingVerdict": "VERIFIED",
+        "verdict": "NOT_PROVEN",
+        "code": "PROOF_BACKEND_ABSENT",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "replay/core-dao-mainnet",
+      "description": "A Stellar-sealed envelope verified against core-dao-mainnet must be refused as a domain mismatch.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_SPENDING_LIMITS",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": "stellar:testnet",
+          "networkDomain": "stellar:soroban",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:a198863a73c34305f9a3098e307fdd2e623cedcf422b1f0815e65c9ea1e4193b",
+        "publicInputs": {
+          "claimPredicate": "spend-within-policy-limit",
+          "claim": "conformance/psl"
+        },
+        "publicInputsDigest": "sha256:819ab34a70e2c10f9e4098aa82f58dfd057c4b7a9b19f68b5e3fd3e32b00bdc1",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:c527b8d8d66320e66887ba29d9ed4111275f16938865ed28d57df527c59b2b3c"
+      },
+      "expectation": {
+        "chainId": 1116,
+        "networkDomain": "core-dao:mainnet"
+      },
+      "expected": {
+        "bindingVerdict": "INVALID",
+        "verdict": "INVALID",
+        "code": "DOMAIN_MISMATCH",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "replay/ethereum-mainnet",
+      "description": "A Stellar-sealed envelope verified against ethereum-mainnet must be refused as a domain mismatch.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_SPENDING_LIMITS",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": "stellar:testnet",
+          "networkDomain": "stellar:soroban",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:a198863a73c34305f9a3098e307fdd2e623cedcf422b1f0815e65c9ea1e4193b",
+        "publicInputs": {
+          "claimPredicate": "spend-within-policy-limit",
+          "claim": "conformance/psl"
+        },
+        "publicInputsDigest": "sha256:819ab34a70e2c10f9e4098aa82f58dfd057c4b7a9b19f68b5e3fd3e32b00bdc1",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:c527b8d8d66320e66887ba29d9ed4111275f16938865ed28d57df527c59b2b3c"
+      },
+      "expectation": {
+        "chainId": 1,
+        "networkDomain": "evm:ethereum"
+      },
+      "expected": {
+        "bindingVerdict": "INVALID",
+        "verdict": "INVALID",
+        "code": "DOMAIN_MISMATCH",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "integrity/single-field-edit",
+      "description": "Editing a public input after sealing breaks the envelope digest.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_EXECUTION_VERIFICATION",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1,
+          "networkDomain": "evm:ethereum",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:053b28b01148173402e3b2a6d1cb0a898ef9da871b4b2d0695a5e41a92582841",
+        "publicInputs": {
+          "claimPredicate": "execution-matches-authorization",
+          "claim": "conformance/pev-edited"
+        },
+        "publicInputsDigest": "sha256:1ee7255b126e30362d975fbb11a1f6fbfa033b516ea0c59270de72436f3982d4",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:2f2fe01e8697123c25ef6f616f07ed743b9ecfc5b18fc908d5645fe8364ac6f9"
+      },
+      "expectation": {},
+      "expected": {
+        "bindingVerdict": "INVALID",
+        "verdict": "INVALID",
+        "code": "ENVELOPE_INVALID",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "binding/other-receipt",
+      "description": "The envelope is bound to one receipt commitment.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_AGENT_AUTHORIZATION",
+        "privacyMode": "FULL_PRIVATE_EXECUTION",
+        "proofSystem": {
+          "id": "PLONK_HALO2",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "agent-authority-chain-valid",
+          "claim": "conformance/paa"
+        },
+        "publicInputsDigest": "sha256:ef5c85b0d441318a533491ee2d2a7b56d386b2e0943d7b6d121d4dc23ce92256",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:4b73f4043df1dba8e9448b3888523897d3848f3688be069cc90176d45c4f057b"
+      },
+      "expectation": {
+        "receiptCommitment": "sha256:c4705d8db58b70f2cfac13769defe6fbf59ec94cc211a5ec6862c23fc41f4d23"
+      },
+      "expected": {
+        "bindingVerdict": "INVALID",
+        "verdict": "INVALID",
+        "code": "COMMITMENT_MISMATCH",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "binding/other-policy",
+      "description": "The envelope is bound to one policy hash.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_AGENT_AUTHORIZATION",
+        "privacyMode": "FULL_PRIVATE_EXECUTION",
+        "proofSystem": {
+          "id": "PLONK_HALO2",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "agent-authority-chain-valid",
+          "claim": "conformance/paa"
+        },
+        "publicInputsDigest": "sha256:ef5c85b0d441318a533491ee2d2a7b56d386b2e0943d7b6d121d4dc23ce92256",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:4b73f4043df1dba8e9448b3888523897d3848f3688be069cc90176d45c4f057b"
+      },
+      "expectation": {
+        "policyHash": "sha256:c8e26fdbd7a1b78ffaeab5e40a56c4c2688d4595897097ed24c51fecae1db5ee"
+      },
+      "expected": {
+        "bindingVerdict": "INVALID",
+        "verdict": "INVALID",
+        "code": "POLICY_MISMATCH",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "binding/other-circuit",
+      "description": "The envelope is bound to one circuit version.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_AGENT_AUTHORIZATION",
+        "privacyMode": "FULL_PRIVATE_EXECUTION",
+        "proofSystem": {
+          "id": "PLONK_HALO2",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "agent-authority-chain-valid",
+          "claim": "conformance/paa"
+        },
+        "publicInputsDigest": "sha256:ef5c85b0d441318a533491ee2d2a7b56d386b2e0943d7b6d121d4dc23ce92256",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:4b73f4043df1dba8e9448b3888523897d3848f3688be069cc90176d45c4f057b"
+      },
+      "expectation": {
+        "circuitVersion": "cgzk1/execution/0.0.1-other"
+      },
+      "expected": {
+        "bindingVerdict": "INVALID",
+        "verdict": "INVALID",
+        "code": "CIRCUIT_VERSION_MISMATCH",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "hygiene/witness-in-public-inputs",
+      "description": "A witness-class field in public inputs must be refused at seal time, not merely warned about.",
+      "kind": "seal",
+      "input": {
+        "proofFamily": "PRIVATE_SPENDING_LIMITS",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystemId": "GROTH16",
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "publicInputs": {
+          "claim": "conformance/psl",
+          "spendAmount": 918273
+        }
+      },
+      "expected": {
+        "sealCode": "PUBLIC_INPUTS_LEAK"
+      }
+    },
+    {
+      "id": "unbound-but-valid/fake-proof-bytes",
+      "description": "Proof bytes are outside the envelope digest by design: the envelope still binds, the verdict stays NOT_PROVEN.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_EXECUTION_VERIFICATION",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": "stellar:testnet",
+          "networkDomain": "stellar:soroban",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:a198863a73c34305f9a3098e307fdd2e623cedcf422b1f0815e65c9ea1e4193b",
+        "publicInputs": {
+          "claimPredicate": "execution-matches-authorization",
+          "claim": "conformance/pev"
+        },
+        "publicInputsDigest": "sha256:1ee7255b126e30362d975fbb11a1f6fbfa033b516ea0c59270de72436f3982d4",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": {
+          "system": "GROTH16",
+          "bytes": "0xdeadbeef"
+        },
+        "envelopeDigest": "sha256:418dea0e87b0244641a2c1db30fba60722321c744e8d3075e445ff5c2fcfd50d"
+      },
+      "expectation": {
+        "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1"
+      },
+      "expected": {
+        "bindingVerdict": "VERIFIED",
+        "verdict": "NOT_PROVEN",
+        "code": "PROOF_BACKEND_ABSENT",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    },
+    {
+      "id": "registration/unknown-proof-system",
+      "description": "A proof system the build does not register is refused, not assumed.",
+      "kind": "verify",
+      "envelope": {
+        "protocol": "CG-ZK/1",
+        "protocolVersion": "0.1",
+        "proofFamily": "PRIVATE_EXECUTION_VERIFICATION",
+        "privacyMode": "SELECTIVE_PRIVACY",
+        "proofSystem": {
+          "id": "GROTH16",
+          "adapterVersion": null
+        },
+        "domain": {
+          "chainId": 1116,
+          "networkDomain": "core-dao:mainnet",
+          "protocolVersion": "CGEP/1",
+          "policyHash": "sha256:a9d6a763f3c556be0b8211056ea46737ced75be823cd52c15d9d5934648bf2e1",
+          "receiptCommitment": "sha256:5d328f774c9a816d28d1270fe39f4724a9769fe8822b3a21a191cc6be78eb2d1",
+          "circuitVersion": "cgzk1/execution/0.0.0-unimplemented"
+        },
+        "domainDigest": "sha256:21f7223a196a378e9a6fc87922da1d12b27f2729f1397b07da35074c5c6fd812",
+        "publicInputs": {
+          "claimPredicate": "execution-matches-authorization",
+          "claim": "conformance/pev"
+        },
+        "publicInputsDigest": "sha256:1ee7255b126e30362d975fbb11a1f6fbfa033b516ea0c59270de72436f3982d4",
+        "disclosures": [],
+        "disclosuresDigest": "sha256:d4f1a53c802d2dd6f44b14df1c6f5a0e09c7d8a2de558e15669093de729a4e56",
+        "proof": null,
+        "envelopeDigest": "sha256:11564f4283d2be10c4d15337b1452c6f1d3495656739b965422c9ad6c131943b",
+        "proofSystemId": "NOT_A_REGISTERED_SYSTEM"
+      },
+      "expectation": {},
+      "expected": {
+        "bindingVerdict": "VERIFIED",
+        "verdict": "NOT_PROVEN",
+        "code": "PROOF_BACKEND_ABSENT",
+        "l4Verdict": "INCONCLUSIVE",
+        "zkClaim": "NONE"
+      }
+    }
+  ]
+}

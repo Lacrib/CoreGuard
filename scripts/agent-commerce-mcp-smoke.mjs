@@ -17,6 +17,9 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { WAVE5_TOOLS } from '../packages/agent-commerce/wave5.mjs';
+import { WAVE6_TOOLS } from '../packages/agent-commerce/wave6.mjs';
+import { STELLAR_GATE_TOOLS } from '../packages/agent-commerce/stellar-gate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MCP_PATH = resolve(here, '../packages/agent-commerce/mcp.mjs');
@@ -198,6 +201,31 @@ async function main() {
       assert(!ver.result?.isError, `verify failed: ${ver.result?.content?.[0]?.text}`);
       const decision = ver.result.structuredContent.decision || ver.result.structuredContent.verdict || ver.result.structuredContent.status;
       assert(typeof decision === 'string', 'missing decision/verdict/status');
+    });
+
+    await run('Stellar gate preflight → bind → verify → export → vectors', async () => {
+      const S = 'G' + 'A'.repeat(55);
+      const D = 'G' + 'B'.repeat(55);
+      const env = 'AAAAAgAAA' + 'Q'.repeat(120);
+      const proj = { network: 'testnet', sourceAccount: S, destination: D, asset: 'native', amount: '5', memo: 'cg-sg-smoke', sequence: '1' };
+      const proposal = { ...proj, envelopeXdr: env, envelopeProjection: proj, nonce: 'nonce-smoke', scopes: ['pay'], agentScopes: ['pay', 'read'], timeBounds: { minTime: NOW, maxTime: '1794661200' } };
+      const policy = { allowedNetworks: ['testnet'], allowedAssets: ['native'], allowedDestinations: [D], maxAmount: '100', requireMemo: true, requireNonce: true, requireTimeBounds: true, requiredScopes: ['pay'], usedNonces: [] };
+      const pre = await request('tools/call', { name: 'coreguard_preflight_stellar_agent_payment', arguments: { proposal, policy, nowSeconds: NOW } });
+      assert(!pre.result?.isError, `preflight failed: ${pre.result?.content?.[0]?.text}`);
+      const auth = pre.result.structuredContent;
+      assert(auth.verdict === 'ALLOW', `expected ALLOW, got ${auth.verdict}`);
+      const bound = await request('tools/call', { name: 'coreguard_bind_stellar_authorization', arguments: { authorization: auth, envelopeXdr: env, observed: proj } });
+      assert(!bound.result?.isError, `bind failed: ${bound.result?.content?.[0]?.text}`);
+      const binding = bound.result.structuredContent;
+      assert(binding.statusValue === 'BOUND', `expected BOUND, got ${binding.statusValue}`);
+      const ev = { network: 'testnet', envelopeXdr: env, txHash: 'ab'.repeat(32), successful: true, ledger: 123, resultXdr: 'AAAAAAAAAAAAAA==', operation: proj };
+      const ver = await request('tools/call', { name: 'coreguard_verify_stellar_submission_evidence', arguments: { binding, evidence: ev } });
+      assert(!ver.result?.isError, `verify failed: ${ver.result?.content?.[0]?.text}`);
+      assert(ver.result.structuredContent.verdict === 'VERIFIED', 'expected VERIFIED');
+      const pack = await request('tools/call', { name: 'coreguard_export_stellar_evidence_pack', arguments: { items: [auth, binding, ver.result.structuredContent] } });
+      assert(!pack.result?.isError && pack.result.structuredContent.root, 'evidence pack failed');
+      const vectors = await request('tools/call', { name: 'coreguard_stellar_adversarial_vectors', arguments: { family: 'stellar-agent-gate' } });
+      assert(!vectors.result?.isError && vectors.result.structuredContent.count === 16, 'vectors failed');
     });
 
     await run('malformed input returns stable structured error and server survives', async () => {

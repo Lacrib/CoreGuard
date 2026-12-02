@@ -82,6 +82,7 @@ export const CLAIM_SOURCES = Object.freeze([
   { path: "docs/reputation-registry.json", read: (s) => s },
   { path: "docs/risk-findings.json", read: (s) => s },
   { path: "docs/adoption-milestones.json", read: (s) => (Array.isArray(s) ? { count: s.length } : s) },
+  { path: "docs/STELLAR-OWNER-SETTLEMENT-2026-11-26.json", read: (s) => s },
 ]);
 
 /**
@@ -158,6 +159,59 @@ export const CLAIMS = Object.freeze([
     evidence: ["scripts/ladder/verification-levels.mjs"],
     recheck: "npm run verify:levels",
     derive: () => ({ status: "RESEARCH", providerInterfaceFrozen: true }),
+  },
+  {
+    id: "CL-CG-ZK-1-SPEC",
+    area: "verification",
+    claim:
+      "CG-ZK/1 specifies a proof-system-agnostic, cross-chain privacy protocol with three first-class proof families (execution verification, spending limits, agent authorization) and three privacy modes; the specification is complete and no proof backend exists.",
+    status: "RESEARCH",
+    verificationLevel: "L4",
+    external: false,
+    evidence: ["spec/CG-ZK-1.md", "spec/zk-proof-envelope-v0.1.md", "spec/zk-public-private-inputs-v0.1.md", "spec/zk-threat-model-v0.1.md"],
+    recheck: "npm run zk:envelope",
+    derive: () => ({
+      protocol: "CG-ZK/1",
+      proofFamilies: ["PRIVATE_EXECUTION_VERIFICATION", "PRIVATE_SPENDING_LIMITS", "PRIVATE_AGENT_AUTHORIZATION"],
+      privacyModes: ["SELECTIVE_PRIVACY", "FULL_PRIVATE_EXECUTION", "ADAPTIVE_PRIVACY"],
+      domainFields: 6,
+      status: "RESEARCH",
+    }),
+  },
+  {
+    id: "CL-ZK-ENVELOPE-BINDING",
+    area: "verification",
+    claim:
+      "The CG-ZK/1 envelope binds a claim to one receipt commitment, policy hash, chain domain, protocol version and circuit version, and refuses a proof that is unbound, replayed across a domain, policy-drifted or version-drifted.",
+    status: "VERIFIED",
+    verificationLevel: "L1",
+    external: false,
+    evidence: ["packages/zk-privacy/index.mjs", "packages/zk-privacy/proof-systems.mjs", "test/zk/zk-privacy.test.mjs", "test/zk/leakage.test.mjs"],
+    recheck: "npm run zk:envelope",
+    derive: () => ({
+      rule: "verifyEnvelope(envelope, expectation)",
+      note: "binding only: no proof is evaluated",
+      zkClaim: "NONE",
+      proofBackend: "NOT_BUILT",
+    }),
+  },
+  {
+    id: "CL-ZK-NO-BACKEND",
+    area: "verification",
+    claim:
+      "CG-ZK/1 has no ZK circuit, prover or verifier and no measured benchmark, so no zero-knowledge capability is claimed and L4 remains unclaimable.",
+    status: "RESEARCH",
+    verificationLevel: "L4",
+    external: false,
+    evidence: ["research/zk/circuit-benchmark-plan.md", "research/zk/proof-system-comparison.md", "scripts/ladder/verification-levels.mjs"],
+    recheck: "npm run zk:envelope",
+    derive: () => ({
+      circuit: false,
+      prover: false,
+      verifier: false,
+      measurements: null,
+      l4Claimable: false,
+    }),
   },
   {
     id: "CL-LIVE-CHAIN-AUTHORITY",
@@ -269,6 +323,37 @@ export const CLAIMS = Object.freeze([
       binding: "sha256 over the exact XDR string + Ed25519 canonical JSON",
       rejectCodes: ["MALFORMED_RECEIPT", "MALFORMED_INPUT", "BAD_DIGEST", "BAD_SIGNATURE", "XDR_BINDING_MISMATCH", "NETWORK_MISMATCH", "POLICY_MISMATCH", "NOT_YET_VALID", "RECEIPT_EXPIRED", "VERIFIER_ERROR"],
     }),
+  },
+  {
+    id: "CL-STELLAR-OWNER-SETTLEMENT",
+    area: "integration",
+    claim: "A recorded owner-delegated Testnet signing and settlement proof exists: the saved artifact re-derives the Ed25519 signature, exact-byte CG-SG/1 binding, closed-ledger re-read and exact native balance deltas offline. It is not owner-held-key use, Mainnet settlement, legal finality, KYC/AML clearance or production readiness.",
+    status: "VERIFIED",
+    verificationLevel: "L1",
+    external: false,
+    evidence: [
+      "docs/OWNER-DECISION-2026-11-26-TESTNET-SETTLEMENT-SIGNING.md",
+      "scripts/stellar-owner-settlement.mjs",
+      "docs/STELLAR-OWNER-SETTLEMENT-2026-11-26.json",
+      "test/integrations/stellar-owner-settlement.test.mjs",
+    ],
+    recheck: "node scripts/stellar-owner-settlement.mjs --verify docs/STELLAR-OWNER-SETTLEMENT-2026-11-26.json",
+    derive: (src) => {
+      const s = src.settlement;
+      if (!s || s.status !== "SETTLEMENT_RECORDED" || s.network !== "testnet") return null;
+      return {
+        status: s.status,
+        network: s.network,
+        hash: s.transaction.hash,
+        ledger: s.transaction.ledger,
+        ledgerClosed: s.finality.ledgerClosed,
+        ownerHeldKey: s.authority.ownerHeldKey,
+        mainnet: s.authority.mainnet,
+        signatureVerified: s.signing.verified,
+        gateVerdict: s.gate.verificationVerdict,
+      };
+    },
+    deriveAssert: (v) => v && v.ledgerClosed === true && v.ownerHeldKey === false && v.mainnet === false && v.signatureVerified === true && v.gateVerdict === "VERIFIED",
   },
   {
     id: "CL-ATTACK-LAB",
@@ -487,6 +572,7 @@ export function buildRegistry() {
     findings: read(join(REPO, "docs", "risk-findings.json"), null),
     milestones: read(join(REPO, "docs", "adoption-milestones.json"), null),
     badge: read(join(REPO, "docs", "badge-registry.json"), null),
+    settlement: read(join(REPO, "docs", "STELLAR-OWNER-SETTLEMENT-2026-11-26.json"), null),
   };
   src.committedRegistryHead = readCommitted("docs/claims-registry.json") ? JSON.parse(readCommitted("docs/claims-registry.json")) : null;
 

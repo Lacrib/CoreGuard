@@ -14,6 +14,14 @@ bytes approved, and for verifying any executed trace against that receipt.
   ambiguous evidence is never treated as a pass.
 - **stdio MCP server** (JSON-RPC 2.0, protocol `2025-06-18`) exposing twenty-six tools,
   all offline, all deterministic, zero keys.
+- **CG-W6/1 Stellar smart accounts** — 20 of those tools reason about agent
+  session keys: policy compile/evaluate with a counterfactual, signer and
+  threshold policy, envelope time/ledger bounds, memo and asset binding with
+  confusable-code detection, trustline capacity, Soroban authorization entries,
+  Stellar Asset Contract allowances, fee bumps, claimable balances, sponsored
+  reserves, sequence/replay guards, operation-set drift, DEX slippage, SEP-10
+  and SEP-24 evidence, and session-scoped receipts. Offline: no RPC, no
+  signing, no broadcast.
 
 MIT. Node ≥ 18. No network calls, no stored credentials, no wall clock.
 
@@ -195,7 +203,7 @@ These 10 tools extend CoreGuard into x402/machine/delegation evidence flows. **B
 |---|---|
 | `coreguard_parse_x402_challenge` | Parse/normalize x402 402 accepts; fail-closed on missing fields. |
 | `coreguard_authorize_x402_payment` | Evaluate challenge against policy (maxAmount, allowedNetworks/Assets/PayTo); decision only, no payment. |
-| `coreguard_verify_x402_settlement` | Verify caller-supplied settlement evidence against challenge; no network confirmation. |
+| `coreguard_verify_x402_settlement` | Verify caller-supplied settlement evidence against challenge; optional `receipt`/`chainId`/`tokenAddress`/`logScanControl` add the chain-side checks below. No network confirmation. |
 | `coreguard_reconcile_payment` | Reconcile authorization, settlement evidence, and receipt. |
 | `coreguard_meter_agent_usage` | Deterministic usage/cost metering from event amounts. |
 | `coreguard_register_machine` | Create local machine registration record from manifest; no external attestation. |
@@ -299,6 +307,99 @@ import { createConsent, verifyExecution } from "@coreguard/agent-commerce";
 The MCP tools are thin wrappers over these functions; nothing is added or hidden
 by going through MCP.
 
+## Smart-account adapter (CG-W6/1)
+
+Maps one caller-supplied snapshot to the arguments of the signer-set, threshold
+and Soroban-authorization checks. It does not read the network, sign or decide
+authorization; it re-sorts the evidence and digests it so a tamper is visible.
+
+```js
+import { fromSmartAccountSnapshot } from "@coreguard/agent-commerce/smart-account-adapter.mjs";
+
+const mapped = fromSmartAccountSnapshot({
+  network: "testnet",
+  accountId: "C...",
+  masterWeight: 0,
+  thresholds: { low: 1, medium: 2, high: 3 },
+  signers: [{ key: "G...", kind: "passkey", weight: 2 }],
+});
+// mapped.toolCalls -> 2 calls (3 when `soroban` is supplied)
+// mapped.snapshotDigest -> changes if a weight, kind or ledger changes
+
+const bad = fromSmartAccountSnapshot({ network: "devnet" });
+if (!bad.ok) console.warn(bad.error.code); // UNSUPPORTED_NETWORK
+```
+
+Two outcomes, never an exception: `{ ok: true, toolCalls }` or
+`{ ok: false, error: { code, detail, field? } }` — a refused snapshot produces no
+`toolCalls`, so a caller cannot accidentally send half-mapped evidence.
+
+Snapshot fields: `network` (`testnet` | `mainnet` | `futurenet`), `accountId`,
+`masterWeight`, `thresholds { low, medium, high }`, `signers[]` with
+`key` (or `publicKey` / `address`), optional `kind` and `weight`, optional
+`presentedSigners[]` (defaults to all signers), and optional `soroban` with
+`entry { contractId, functionName, argsDigest, signatureExpirationLedger,
+rootInvocation?, subInvocations? }`, `expected { contractId, functionName,
+argsDigest }`, `currentLedger` and optional `allowedContracts`.
+
+Refusal codes (returned as `{ ok: false, error: { code, detail, field? } }`, with
+no `toolCalls`): `INVALID_SNAPSHOT`, `UNSUPPORTED_NETWORK`, `MISSING_ACCOUNT_ID`,
+`INVALID_MASTER_WEIGHT`, `INVALID_THRESHOLDS`, `THRESHOLD_ORDER`, `NO_SIGNERS`,
+`INVALID_SIGNER`, `MISSING_SIGNER_KEY`, `INVALID_WEIGHT`, `DUPLICATE_SIGNER`,
+`INVALID_PRESENTED_SIGNERS`, `INVALID_PRESENTED_SIGNER`,
+`UNKNOWN_PRESENTED_SIGNER`, `INVALID_LEVEL`, `INVALID_SOROBAN`,
+`SOROBAN_ENTRY_MISSING`, `SOROBAN_EXPECTED_MISSING`, `CURRENT_LEDGER_MISSING`.
+
+### Where the snapshot comes from
+
+The adapter does not import `smart-account-kit` and never fetches. The caller
+composes the snapshot from two separate kit surfaces:
+
+- `kit.rules.get(ruleId)` gives the rule: `signers` (`Delegated(G…)` or
+  `External(verifier, keyData)`), `context_type`, `policies` and `valid_until`.
+- `kit.policyClients` gives the effective weight (threshold, weighted or
+  spending-limit state), keyed by `(smart_account, context_rule_id)`. That weight
+  is **not** a field on `ContextRule`; never default it to 1.
+- The authorization entry supplies `contractId`, `functionName`, `argsDigest`
+  and `signatureExpirationLedger` for `soroban.entry`.
+
+`rules.get` and `policyClients` are separate `simulateTransaction` reads and may
+land on **different ledgers**. There is no single atomic snapshot to hand over:
+record the ledger each read came from, and if the two disagree or one is missing,
+the honest result is `NOT_CHECKED`, not a pass. `ContextRule.policies` holds
+policy contract addresses only — no types and no ABIs — so custom or multi-policy
+constraints must not be flattened into one weight.
+
+`packages/agent-commerce/stellar-snapshot-composer.mjs` puts that rule into code on the consumer side. It refuses ledger skew, requires a client for every declared policy, and refuses a custom policy that arrives without a caller-supplied type and constraints descriptor. See `docs/stellar-snapshot-composition.md` and the offline example at `examples/stellar-snapshot-composition/run.mjs`. No kit API, network call or compatibility claim is added.
+
+Runnable offline example with a synthetic snapshot and all three results
+printed: [`examples/smart-account-adapter/run.mjs`](../../examples/smart-account-adapter/run.mjs).
+
+## Receipt-pointer profile: nachweis/v1
+
+A checkout may carry only `{ receipt_id, profile }`. For
+`profile: "nachweis/v1"`, the id names the execution record and `refId` leads to
+the decision it follows; the id is recomputable from the record, so an edited
+export fails instead of looking plausible.
+
+```js
+import { resolveNachweisExport } from "@coreguard/agent-commerce/profiles/nachweis-v1.mjs";
+
+const res = resolveNachweisExport(exportDoc, "3cbb6b2c…");
+// res.codes: [] on a clean record; otherwise RECORD_NOT_FOUND, HASH_MISMATCH,
+// UNEXPECTED_KIND, REF_MISSING, INTENT_HASH_MISMATCH, AMOUNT_DRIFT,
+// CURRENCY_DRIFT, RAIL_DRIFT, PAYEE_DRIFT, INVALID_RECEIPT_ID, NO_RECORDS
+// res.boundary: no signature, credential, revocation or lookup verification
+```
+
+It reproduces the reference record-id layout: the resolver's `recordHash()`
+matched all seven records of the public `nachweis-demo-allow` fixture. A second
+implementation in `implementations/python/` (stdlib only) re-derives the same
+seven ids and the same drift codes from the committed fixture, and a parity
+test runs both. It is a port by the same author, not an independent audit. It
+does not verify signatures or the mandate credential, and there is no lookup by
+hash; the holder supplies the export. `VERIFIED != SAFE`.
+
 ## Boundaries (standing)
 
 - Synthetic demo data is the caller's; nothing here contacts any commerce
@@ -320,7 +421,7 @@ License: MIT.
 
 ## Release readiness / MCPRush evidence
 
-- **Release notes:** `docs/releases/0.1.3.md`
+- **Release notes:** `docs/releases/0.5.0.md` (latest, run `45838608694`) · `docs/releases/0.4.0.md` · `docs/releases/0.3.0.md`
 - **Publish readiness checklist:** `docs/releases/0.1.3-publish-readiness.md`
 - **Security & threat model:** `docs/agent-commerce-mcp-security.md`
 - **Client compatibility matrix + run log:** `docs/agent-commerce-mcp-compatibility.md`
