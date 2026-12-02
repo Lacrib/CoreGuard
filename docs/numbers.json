@@ -40,7 +40,7 @@
     {
       "id": "docs-skip-listed",
       "label": "Docs contract — skip-listed",
-      "value": 90,
+      "value": 91,
       "unit": "commands",
       "source": "docs/state-snapshot.json#docsNode.skipListed",
       "note": "Each skip has a named, still-true reason; unclassified commands fail the contract."

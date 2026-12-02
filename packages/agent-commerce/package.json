@@ -1,7 +1,7 @@
 {
   "name": "@coreguard/agent-commerce",
-  "version": "0.5.0",
-  "description": "CoreGuard Agent Commerce: consent receipts (CGCR/1) and fail-closed execution verification (AGR/1) for agentic purchases — SDK, REST surface, and a stdio MCP server (94 tools, JSON-RPC 2.0, offline, zero keys)",
+  "version": "0.5.1",
+  "description": "CoreGuard Agent Commerce: consent receipts (CGCR/1) and fail-closed execution verification (AGR/1) for agentic purchases — SDK, REST surface, and a stdio MCP server (119 tools, JSON-RPC 2.0, offline, zero keys)",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
@@ -39,6 +39,12 @@
     "./cgcp-mcp-tools.mjs": "./cgcp-mcp-tools.mjs",
     "./wave4.mjs": "./wave4.mjs",
     "./wave5.mjs": "./wave5.mjs",
+    "./wave6.mjs": "./wave6.mjs",
+    "./smart-account-adapter.mjs": {
+      "types": "./smart-account-adapter.d.mts",
+      "default": "./smart-account-adapter.mjs"
+    },
+    "./profiles/nachweis-v1.mjs": "./profiles/nachweis-v1.mjs",
     "./stellar-gate.mjs": "./stellar-gate.mjs"
   },
   "bin": {
@@ -82,6 +88,9 @@
     "risk-cli.mjs",
     "risk.mjs",
     "server.json",
+    "profiles/nachweis-v1.mjs",
+    "smart-account-adapter.d.mts",
+    "smart-account-adapter.mjs",
     "spend.mjs",
     "trust-card-cli.mjs",
     "trust-card.mjs",
@@ -89,6 +98,7 @@
     "wave3.mjs",
     "wave4.mjs",
     "wave5.mjs",
+    "wave6.mjs",
     "stellar-gate.mjs"
   ],
   "engines": {
