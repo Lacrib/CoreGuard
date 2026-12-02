@@ -121,7 +121,32 @@ Full kit: [docs/PILOT-KIT.md](docs/PILOT-KIT.md)
 
 ---
 
-## 5 · Detailed plans
+## 5 · CG-ZK/1 — privacy-preserving execution verification (research track)
+
+Not a shipped capability: **RESEARCH · NOT CLAIMABLE**. L4 stays unclaimable until a circuit, a prover, a verifier, benchmarks and conformance vectors exist.
+
+| Phase | Deliverable | Status |
+|:--:|---|:--:|
+| P0 | Prior art, threat model, privacy-leakage analysis | ✅ documents, no measurements |
+| P1 | Protocol specification (envelope, inputs, circuits, adapters, modes) | ✅ [spec/CG-ZK-1.md](spec/CG-ZK-1.md) |
+| P2 | Proof-system selection (Groth16 / PLONK-Halo2 / STARK) | ⏳ needs our own benchmark |
+| P3 | Three family circuits — PEV · PSL · PAA | ⏳ none |
+| P4 | Privacy policy engine (role × field × mode) | ⏳ specified, not built |
+| P5 | Independent ZK verifier | ⏳ none |
+| P6 | Stellar/Soroban + EVM/Core DAO adapters | ⏳ contract only, nothing anchored |
+| P7 | Recursive aggregation | ⏳ research question |
+| P8 | Adversarial + leakage suite above the envelope | 🟠 envelope-level done, prover-level not started |
+| P9 | Production readiness | ⏳ independent review not engaged |
+
+**What exists today:** the binding layer — a canonical envelope, six-field cross-chain domain separation, public-input hygiene, and fail-closed refusal of a proof that is not bound to *this* receipt, *this* policy version, *this* chain and *this* circuit generation. Every result carries `zkClaim: "NONE"` and `proofBackend: "NOT_BUILT"`.
+
+**Why binding first:** a valid proof that is not bound proves nothing about this execution. Unbound-but-valid is the failure mode real integrations ship, and it is testable without a ZK backend.
+
+**Evaluation kit:** [research brief](docs/CG-ZK-1-RESEARCH-BRIEF-2026-12.md) · [threat model](spec/zk-threat-model-v0.1.md) · [terminology](spec/zk-terminology.md) · [decision log](research/zk/research-decisions.md) · demo: `npm run zk:envelope`.
+
+---
+
+## 6 · Detailed plans
 
 [90-day roadmap](docs/ROADMAP-90-DAYS-2026-11.md) · [4-month plan](docs/ROADMAP-4MONTH.md) · [Production roadmap](docs/PRODUCTION-ROADMAP.md) · [Funding roadmap](docs/funding-roadmap-2026.md) · [Live status](docs/STATUS.md)
 

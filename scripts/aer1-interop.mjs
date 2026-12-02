@@ -28,6 +28,9 @@ import {
   verifyAer1Chain,
   verifyAer1Commitment,
   verifyAer1WorkflowMerkle,
+  verifyAer1MerkleVector,
+  verifyAer1UnicodeVector,
+  reportAer1Anchor,
 } from "../packages/agent-commerce/aer1.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -72,10 +75,26 @@ const RECORD_FAMILIES = new Set(["valid", "invalid", "invalid-profile", "anchore
 const index = JSON.parse(readFileSync(join(CORPUS, "corpus-index.json"), "utf8"));
 const files = index.files ?? [];
 
+/**
+ * Per-file outcomes for the anchored family, read from the pinned reference
+ * column's `outcome:` notes. The expectation is external to this build; every
+ * verdict below is computed from the fixture's own bytes and anchor members.
+ * No file is excluded: a mismatch is published as a false accept or reject.
+ */
+const ANCHORED_EXPECTED = Object.freeze({
+  "anchored-valid.json": "verified",
+  "anchored-unresolvable-anchor.json": "rejected: unresolvable record",
+  "anchored-bad-leaf-hash.json": "verification failed",
+  "anchored-bad-timestamp.json": "verification failed",
+  "anchored-missing-proof.json": "verification failed",
+  "anchored-bad-id-version.json": "verification failed",
+});
+
 const EXPECTED = (path) => {
   if (path.includes("/valid/")) return "verified";
   if (path.includes("/invalid/") || path.includes("invalid-profile")) return "invalid";
-  return null; // anchored / families with mixed outcomes are not classified by path
+  if (path.includes("/anchored/")) return ANCHORED_EXPECTED[path.split("/").pop()] ?? null;
+  return null; // mixed families with no pinned per-file expectation
 };
 
 const sha256OfFile = (path) => `sha256:${createHash("sha256").update(readFileSync(path)).digest("hex")}`;
@@ -108,7 +127,7 @@ export function parseKitColumn(text) {
  */
 const kitOutcome = (check) => {
   if (check.note === null) return null;
-  return /rejected|verification failed|outcome: invalid/.test(check.note) ? "invalid" : "verified";
+  return /rejected|verification failed|outcome: invalid|outcome=absent|outcome=not checked/.test(check.note) ? "invalid" : "verified";
 };
 
 function loadKitColumn() {
@@ -123,8 +142,17 @@ function loadKitColumn() {
 
 function classifyRecord(record, rawText) {
   const parsed = parseAer1Record(record, { rawText });
-  if (!parsed.supportedVersion) return { observed: "not_checked", reason: `schema ${parsed.version ?? "(absent)"} not implemented`, parsed };
-  return { observed: parsed.verdict === "pass" ? "verified" : "invalid", parsed };
+  const anchor = reportAer1Anchor(record);
+  if (!parsed.supportedVersion) {
+    return { observed: "not_checked", reason: `schema ${parsed.version ?? "(absent)"} not implemented`, parsed, anchor };
+  }
+  const structural = parsed.verdict === "pass" ? "verified" : "invalid";
+  if (anchor.present) {
+    const observed = anchor.outcome !== "verified" ? anchor.outcome : structural === "verified" ? "verified" : "verification failed";
+    const failed = parsed.structure.filter((c) => !c.ok).map((c) => c.name);
+    return { observed, reason: [anchor.reason, ...failed].filter(Boolean).join("; ") || null, parsed, anchor };
+  }
+  return { observed: structural, parsed, anchor };
 }
 
 function runIdBinding() {
@@ -152,10 +180,16 @@ function runIdBinding() {
  * Join the two columns on vector name. A kit check for a record family that no
  * corpus file matches is a broken join, and a verdict that differs is a
  * divergence — the row Zambo asked to be able to point at.
+ *
+ * perVector captures the reference kit's per-vector verdict where the kit line
+ * names one (kitVerdict !== null). Only rows with a per-vector verdict AND a
+ * judged CG-AER1/1 outcome are "compared" — those are the 66 rows the fourth
+ * observer column is scoped to. Family-level-only kit lines stay unclaimed.
  */
-function buildKitJoin(kit, observedByName, idRows) {
+export function buildKitJoin(kit, observedByName, idRows) {
   const rows = new Map();
   const orphans = [];
+  const perVector = new Map();
   for (const c of kit.checks) {
     const key = KIT_FAMILY_TO_OURS[c.family] ?? c.family;
     const row = rows.get(key) ?? { key, checks: 0, verified: 0, invalid: 0, compared: 0, oursJudged: 0, divergences: [], notCompared: 0 };
@@ -166,7 +200,19 @@ function buildKitJoin(kit, observedByName, idRows) {
     const ours = observedByName.get(c.name);
     if (RECORD_FAMILIES.has(key) && ours === undefined) orphans.push(c.name);
     if (ours !== undefined && ours !== "not_checked") row.oursJudged += 1;
-    if (ours !== undefined && ours !== "not_checked" && kitVerdict !== null) {
+    const compared = ours !== undefined && ours !== "not_checked" && kitVerdict !== null;
+    if (kitVerdict !== null) {
+      perVector.set(c.name, {
+        name: c.name,
+        family: key,
+        observer: "aer1-kit:per-vector",
+        scope: "record:bytes",
+        outcome: kitVerdict,
+        note: c.note,
+        compared,
+      });
+    }
+    if (compared) {
       row.compared += 1;
       if (ours !== kitVerdict) row.divergences.push({ name: c.name, ours, kit: kitVerdict, note: c.note });
     } else {
@@ -181,8 +227,46 @@ function buildKitJoin(kit, observedByName, idRows) {
     idRow.compared = idRows.length;
     idRow.oursJudged = idRows.length;
     idRow.divergences = idRows.filter((r) => !r.agree).map((r) => ({ name: r.name, ours: "disagree", kit: "pass", note: null }));
+    for (const r of idRows) {
+      perVector.set(r.name, {
+        name: r.name,
+        family: "id-binding",
+        observer: "aer1-kit:per-vector",
+        scope: "id-binding:check",
+        outcome: r.agree ? "verified" : "invalid",
+        note: r.agree ? "all as expected" : "disagree",
+        compared: true,
+      });
+    }
   }
-  return { rows, orphans };
+  return { rows, orphans, perVector };
+}
+
+/**
+ * The observation outcome for one read, in the five words the corpus uses.
+ * `verified` is about the bytes that were read, never about the record being
+ * right: an invalid vector whose bytes match its own claim is `verified` here
+ * and invalid in the column beside it, and both statements stay true.
+ */
+function observationOutcome(observed, reason) {
+  if (observed === "verified") return { outcome: "verified", reason: null };
+  if (observed === "absent") return { outcome: "absent", reason: null };
+  if (observed === "rejected: unresolvable record") return { outcome: "unresolvable_record", reason: null };
+  if (observed === "not checked" || observed === "not_checked") {
+    const why = /schema/i.test(reason ?? "") ? "schema_not_implemented" : "outside_scope";
+    return { outcome: "not_checked", reason: why };
+  }
+  return { outcome: "verification_failed", reason: reason ?? null };
+}
+
+const isRefusalOutcome = (outcome) =>
+  outcome === "invalid" || outcome === "verification failed" || outcome === "rejected: unresolvable record" || outcome === "absent";
+
+/** A claim of verified where the pinned expectation is anything else is ours. */
+function mismatchKind(expected, observed) {
+  if (observed === expected) return "agree";
+  if (observed === "verified" && (isRefusalOutcome(expected) || expected === "not checked")) return "falseAccept";
+  return "falseReject";
 }
 
 function runCorpus() {
@@ -191,7 +275,25 @@ function runCorpus() {
   const falseAccepts = [];
   const falseRejects = [];
   const notChecked = [];
+  const observations = [];
   let vectorTotal = 0;
+
+  /** One immutable event per read: who read, over what, and what it found. */
+  const observe = (name, path, observed, reason, scope = "record:bytes") => {
+    const mapped = observationOutcome(observed, reason);
+    observations.push({
+      name,
+      family: familyKey(path),
+      file: path,
+      observer: "cg-aer1:parser",
+      scope,
+      outcome: mapped.outcome,
+      // The layer's contract: a reason exists on `not_checked` and nowhere else.
+      // What a failed check found is detail, not a reason.
+      reason: mapped.outcome === "not_checked" ? mapped.reason : null,
+      detail: mapped.outcome === "verification_failed" ? reason ?? null : null,
+    });
+  };
 
   for (const f of files) {
     const same = families.get(f.path) ?? { path: f.path, vectors: 0, checks: 0, expected: EXPECTED(f.path), agree: 0, falseAccept: 0, falseReject: 0, notChecked: 0, unclassified: 0 };
@@ -202,6 +304,12 @@ function runCorpus() {
       const rows = runIdBinding();
       same.agree += rows.filter((r) => r.agree).length;
       for (const r of rows) if (!r.agree) same.falseReject += 1;
+      for (const r of rows) {
+        // The read either matched the id it was presented under or it did not;
+        // that is the observation, independent of the fixture's own verdict.
+        const matched = r.observed.idState === "verified-expected";
+        observe(r.name, f.path, matched ? "verified" : "verification_failed", matched ? null : "the committed digest disagrees with the id it was presented under");
+      }
       families.set(f.path, same);
       continue;
     }
@@ -225,10 +333,11 @@ function runCorpus() {
         continue;
       }
       for (const verdict of verdicts) {
-        observedByName.set(verdict.name, verdict.observed);
-        if (verdict.observed === verdict.expected) {
-          same.agree += 1;
-        } else if (verdict.observed === "verified" && verdict.expected === "invalid") {
+        observe(verdict.name, f.path, verdict.observed, verdict.reason, "vector:bytes");
+        observedByName.set(verdict.name, verdict.joinObserved ?? (verdict.observed === "verified" ? "verified" : "invalid"));
+        const kind = mismatchKind(verdict.expected, verdict.observed);
+        if (kind === "agree") same.agree += 1;
+        else if (kind === "falseAccept") {
           same.falseAccept += 1;
           falseAccepts.push({ path: f.path, name: verdict.name, reason: verdict.reason });
         } else {
@@ -239,28 +348,29 @@ function runCorpus() {
       families.set(f.path, same);
       continue;
     }
+    const name = f.path.split("/").pop();
     const { observed, reason } = classifyRecord(data, text);
-    // Only families this build actually judges are comparable. An anchored
-    // record whose anchor layer is not evaluated is not_checked, even when its
-    // structural verdict happens to be "pass".
-    observedByName.set(f.path.split("/").pop(), same.expected === null ? "not_checked" : observed);
+    observe(name, f.path, observed, reason);
     const expected = same.expected;
+    observedByName.set(name, expected === null ? "not_checked" : observed === "verified" ? "verified" : "invalid");
     if (expected === null) {
-      // anchored / mixed families: this build does not judge them yet
+      // Mixed families with no pinned per-file expectation stay not checked.
       same.unclassified += 1;
       same.notChecked += 1;
-      notChecked.push({ path: f.path, name: f.path.split("/").pop(), family: "record", reason: "anchor family not implemented" });
-    } else if (expected === "invalid" && observed === "verified") {
-      same.falseAccept += 1;
-      falseAccepts.push({ path: f.path, name: f.path.split("/").pop(), reason: data.rejected_by ?? data.reason ?? null });
-    } else if (expected === "verified" && observed === "invalid") {
-      same.falseReject += 1;
-      falseRejects.push({ path: f.path, name: f.path.split("/").pop() });
+      notChecked.push({ path: f.path, name, family: "record", reason: "no pinned per-file expectation" });
     } else if (observed === "not_checked") {
       same.notChecked += 1;
-      notChecked.push({ path: f.path, name: f.path.split("/").pop(), family: "record", reason });
+      notChecked.push({ path: f.path, name, family: "record", reason });
     } else {
-      same.agree += 1;
+      const kind = mismatchKind(expected, observed);
+      if (kind === "agree") same.agree += 1;
+      else if (kind === "falseAccept") {
+        same.falseAccept += 1;
+        falseAccepts.push({ path: f.path, name, reason: reason ?? data.rejected_by ?? data.reason ?? null });
+      } else {
+        same.falseReject += 1;
+        falseRejects.push({ path: f.path, name, reason });
+      }
     }
     families.set(f.path, same);
   }
@@ -269,7 +379,26 @@ function runCorpus() {
   const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
   const kit = loadKitColumn();
   const kitJoin = buildKitJoin(kit, observedByName, runIdBinding());
+  const kitPerVector = [...kitJoin.perVector.values()];
+  const kitCompared = kitPerVector.filter((r) => r.compared);
+  for (const o of observations) {
+    const k = kitJoin.perVector.get(o.name);
+    o.kitObserver = k?.compared
+      ? { observer: k.observer, scope: k.scope, outcome: k.outcome, note: k.note }
+      : null;
+  }
+  const observationTotals = observations.reduce(
+    (acc, o) => {
+      acc.events += 1;
+      acc[o.outcome] += 1;
+      if (o.reason) acc.reasons[o.reason] = (acc.reasons[o.reason] ?? 0) + 1;
+      return acc;
+    },
+    { events: 0, verified: 0, verification_failed: 0, not_checked: 0, absent: 0, unresolvable_record: 0, reasons: {} },
+  );
   return {
+    observations,
+    observationTotals,
     kitPins: {
       kit: KIT,
       commit: kit.commit,
@@ -282,7 +411,16 @@ function runCorpus() {
       parserFile: sha256OfFile(join(ROOT, "packages/agent-commerce/aer1.mjs")),
       generatorFile: sha256OfFile(join(ROOT, "scripts/aer1-interop.mjs")),
     },
-    kitJoin: { rows: Object.fromEntries(kitJoin.rows), orphans: kitJoin.orphans },
+    kitJoin: {
+      rows: Object.fromEntries(kitJoin.rows),
+      orphans: kitJoin.orphans,
+      perVector: Object.fromEntries([...kitJoin.perVector.entries()]),
+      compared: kitCompared.length,
+      comparedDivergences: kitCompared.filter((r) => {
+        const ours = observedByName.get(r.name);
+        return ours !== undefined && ours !== "not_checked" && ours !== r.outcome;
+      }).length,
+    },
     kit: KIT,
     setDigest: SET_DIGEST,
     parserVersion: AER1_PARSER_VERSION,
@@ -321,9 +459,9 @@ const entryCountLexeme = (text, name) =>
  * so "not implemented" stays visible instead of being counted as agreement.
  */
 function classifyTimeline(path, vectors, text) {
-  const verdict = (v, result) => ({
+  const verdict = (v, result, expectedOverride) => ({
     name: v.name,
-    expected: v.expected_verdict === "valid" ? "verified" : "invalid",
+    expected: expectedOverride ?? (v.expected_verdict === "valid" ? "verified" : "invalid"),
     observed: result.ok ? "verified" : "invalid",
     reason: result.checks.filter((c) => !c.ok).map((c) => c.name).join("; ") || null,
   });
@@ -351,6 +489,32 @@ function classifyTimeline(path, vectors, text) {
         }),
       ),
     );
+  }
+  if (path.endsWith("merkle-vectors.json")) {
+    // A vector with no declared invalid verdict is a valid construction: the
+    // corpus asserts its exact root. The legacy preimage tree and the
+    // duplicate-receipt-id collision are the two named refusals.
+    return vectors.map((v) =>
+      verdict(v, verifyAer1MerkleVector(v), v.expected_workflow_verdict === "invalid" || v.leaves !== undefined ? "invalid" : "verified"),
+    );
+  }
+  if (path.endsWith("unicode-vectors.json")) {
+    return vectors.map((v) => verdict(v, verifyAer1UnicodeVector(v), v.expected === "match" ? "verified" : "invalid"));
+  }
+  if (path.endsWith("anchor-vectors.json")) {
+    return vectors.map((v) => {
+      const receipt = v.file ? JSON.parse(readFileSync(join(CORPUS, "base", v.file), "utf8")) : v.receipt;
+      const report = reportAer1Anchor(receipt, { evaluate: v.evaluate });
+      const matches = report.outcome === v.expected_anchor_outcome && report.present === v.expected_present && report.evaluated === v.expected_evaluated;
+      return {
+        name: v.name,
+        expected: v.expected_anchor_outcome,
+        observed: report.outcome,
+        // The kit collapses every non-verified anchor outcome to "invalid".
+        joinObserved: report.outcome === "verified" ? "verified" : "invalid",
+        reason: matches ? null : `present=${report.present} evaluated=${report.evaluated} ${report.reason ?? ""}`.trim(),
+      };
+    });
   }
   return null;
 }
@@ -382,7 +546,7 @@ function render(report) {
   out.push("");
   out.push(`Kit **${r.kit}** · evaluated-set digest \`${r.setDigest}\` · ${r.vectorTotal} vectors · parser \`${r.parserVersion}\`.`);
   out.push("");
-  out.push("This page is generated by `node scripts/aer1-interop.mjs --write`. The corpus's own classification is the expectation; a vector we accept that the corpus marks invalid is listed below as **our** false accept, by name.");
+  out.push("This page is generated by `node scripts/aer1-interop.mjs --write`. The expectation is the corpus's own classification, or the pinned reference outcome for the anchored family; a vector we accept against that expectation is listed below as **our** false accept, by name.");
   out.push("");
   out.push("A `verified` outcome here means the saved bytes were not changed after they were saved. It is not a claim that the recorded work was correct, and it is not a conformance claim.");
   out.push("");
@@ -390,7 +554,7 @@ function render(report) {
   out.push("");
   out.push("| Outcome | Vectors |");
   out.push("|---|---|");
-  out.push(`| agree with the corpus | ${r.totals.agree} |`);
+  out.push(`| agree with the pinned expectation (corpus classification or pinned reference outcome for the anchored family) | ${r.totals.agree} |`);
   out.push(`| **false accept (ours — must be zero)** | **${r.totals.falseAccept}** |`);
   out.push(`| false reject (ours) | ${r.totals.falseReject} |`);
   out.push(`| not checked (unimplemented family, schema or anchor) | ${r.totals.notChecked} |`);
@@ -399,8 +563,28 @@ function render(report) {
   out.push("");
   out.push("Two columns from two runners against the same pinned set, joined on vector name. The kit column is generated from the reference kit's own run (pinned below), not typed from the classification.");
   out.push("");
-  out.push("| Family | Vectors | CG-AER1/1 | Reference kit | Divergence |");
-  out.push("|---|---|---|---|---|");
+  out.push("| Family | Vectors | CG-AER1/1 | Observation (CG-OBS/1) | Reference kit | Divergence |");
+  out.push("|---|---|---|---|---|---|");
+  const observed = new Map();
+  for (const o of r.observations) {
+    const row = observed.get(o.family) ?? { events: 0, verified: 0, verification_failed: 0, not_checked: 0, absent: 0, unresolvable_record: 0, reasons: new Set() };
+    row.events += 1;
+    row[o.outcome] += 1;
+    if (o.reason) row.reasons.add(o.reason);
+    observed.set(o.family, row);
+  }
+  const observationCell = (row) => {
+    if (row === undefined) return "— (no read on this side)";
+    const parts = [
+      `${row.events} ${row.events === 1 ? "event" : "events"}`,
+      row.verified ? `${row.verified} verified` : null,
+      row.verification_failed ? `${row.verification_failed} verification failed` : null,
+      row.unresolvable_record ? `${row.unresolvable_record} unresolvable` : null,
+      row.absent ? `${row.absent} absent` : null,
+      row.not_checked ? `${row.not_checked} not checked${row.reasons.size ? ` (${[...row.reasons].join(", ")})` : ""}` : null,
+    ].filter(Boolean);
+    return parts.join(" · ");
+  };
   const grouped = new Map();
   for (const f of r.families) {
     const key = familyKey(f.path);
@@ -419,7 +603,7 @@ function render(report) {
     ]
       .filter(Boolean)
       .join(" · ");
-    const kit = k === undefined ? "—" : `${k.checks} ${k.checks === 1 ? "check" : "checks"}, all as expected${k.invalid ? ` · ${k.invalid} refused` : ""}`;
+    const kit = k === undefined ? "—" : `${k.checks} ${k.checks === 1 ? "check" : "checks"}, all as expected${k.invalid ? ` · ${k.invalid} non-verified` : ""}`;
     const divergence =
       k === undefined || k.oursJudged === 0
         ? "— (not judged by CG-AER1/1)"
@@ -428,8 +612,14 @@ function render(report) {
           : k.divergences.length === 0
             ? `0 of ${k.compared}`
             : k.divergences.map((d) => `\`${d.name}\``).join(", ");
-    out.push(`| \`${key}\` | ${g.vectors} | ${ours} | ${kit} | ${divergence} |`);
+    out.push(`| \`${key}\` | ${g.vectors} | ${ours} | ${observationCell(observed.get(key))} | ${kit} | ${divergence} |`);
   }
+  out.push("");
+  out.push("### What the observation column counts");
+  out.push("");
+  out.push("One row per read, not per vector: `cg-aer1:parser` reads the same pinned bytes for every vector and records what it found in the five-word outcome vocabulary, with a named reason on `not_checked`. `verified` here means the bytes this reader recomputed matched the claim the record makes — never that the record is valid, and never that the work happened. That is why a family can read `verified` on this column and `invalid` in the column beside it without contradicting itself.");
+  out.push("");
+  out.push(`Across the pinned set: ${r.observationTotals.events} reads — ${r.observationTotals.verified} \`verified\`, ${r.observationTotals.verification_failed} \`verification_failed\`, ${r.observationTotals.unresolvable_record} \`unresolvable_record\`, ${r.observationTotals.not_checked} \`not_checked\`, ${r.observationTotals.absent} \`absent\`. The full ledger, with the per-vector rows this column is aggregated from, is [AER1-OBSERVATION-JOIN.md](./AER1-OBSERVATION-JOIN.md).`);
   out.push("");
   out.push("## The two interop pairs");
   out.push("");
@@ -481,19 +671,23 @@ function render(report) {
   out.push("");
   out.push("## Not checked");
   out.push("");
-  const byFamily = new Map();
-  for (const n of r.notChecked) {
-    const key = n.family === "timeline" ? "timeline families (chain / commitment / merkle / anchor)" : "records (unsupported schema)";
-    byFamily.set(key, (byFamily.get(key) ?? 0) + 1);
+  if (r.notChecked.length === 0) {
+    out.push("None. Every vector in the pinned set has a computed verdict on this side.");
+  } else {
+    for (const n of r.notChecked) out.push(`- \`${n.name}\` — ${n.family}: ${n.reason ?? "no reason recorded"}`);
   }
-  for (const [k, n] of byFamily) out.push(`- ${n} — ${k}`);
   out.push("");
   out.push("## Boundary");
   out.push("");
   out.push(
-    `- No conformance claim: ${r.totals.falseAccept} false accepts and ${r.totals.notChecked} not-checked vectors are listed above.`,
+    `- No conformance claim: ${r.totals.falseAccept} false accepts and ${r.totals.notChecked} not-checked vectors are listed above. Zero on both is a measured result on this pinned set, not certification.`,
   );
   out.push("- The id-binding family is judged end to end and agrees 6/6.");
+  out.push("- The merkle family (9 vectors / 12 kit checks) is judged on the Section 8.1 construction: SHA-256 over the UTF-8 receipt id per leaf, raw 32-byte pairs, last-duplicate on odd levels, SHA-256(empty) for an empty workflow. A duplicate receipt id and the legacy `seq:receipt_hash` construction are refused even when a root happens to match.");
+  out.push("- The unicode family (5) hashes the exact decoded bytes. No NFC/NFD rewriting: visually identical spellings of café and of a hyphen are different payloads, and both mismatch vectors are refused.");
+  out.push("- Schema 0.4 records (21: 12 valid, 9 invalid) are judged on the versioned strict timestamp and nil-UUID rules, canonical-JSON input_hash, both sides of the issuer_claims provenance binding, the committed version match, and the structural checks. `metadata_hash` is format-checked only: the vendored corpus publishes no preimage rule, so this build does not invent a recomputation nobody can reproduce.");
+  out.push("- The anchor family (8) and the anchored records (6) are judged on the Section 3.3 profile and the five-value outcome dictionary. A missing profile is `absent` (a Nostr-shaped `anchor` member is a different record, not a failed anchor); `evaluate: false` is honoured before any content is read and reports `not checked`; an RFC 2606 `.invalid` log is `rejected: unresolvable record` and that resource outcome takes precedence over a wrong leaf.");
+  out.push("- In replay, the resolution fact is the receipt's own committed bytes recomputed into a leaf carrying the receipt id and its digest. The checks require that leaf to name the anchored id and equal the committed `leaf_hash`, that `leaf_hash` equal the digest of `canonical_bytes` and `output_hash`, that the id be a lowercase UUID v4, that `anchored_at` be calendar-valid, and that `proof` be present. This is the corpus's offline convention — no network call is made, and a production caller must inject a real resolver with recorded evidence. A verified anchor verdict here means the pinned resolution fact was computed and matched; it is not proof a log accepted anything.");
   out.push("- The single-record invalid set is now refused by: duplicate member names, unknown provenance class, an execution payload without inputs, a claimed status other than verified, and the canonical base64 and calendar checks.");
   out.push("- `not_checked` is a resource outcome, not a pass.");
   out.push("");
