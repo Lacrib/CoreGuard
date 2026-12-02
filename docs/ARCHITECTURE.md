@@ -38,9 +38,21 @@ For non-deterministic work, there is **no universal mechanical oracle**.
 
 Publisher/human judgment can feed in as input, but the **hold is enforced by the ledger mechanically** regardless of who the oracle is.
 
+## Verification ladder (L0–L4)
+
+| Level | Question | Status |
+|---|---|---|
+| L0 · Commitment | What was authorized? | implemented |
+| L1 · Chain-confirmed receipt | Did it happen on chain? | implemented |
+| L2 · Deterministic replay | Does execution match authorization? | implemented |
+| L3 · Merkle evidence | Can one leaf be proven without the bundle? | implemented |
+| L4 · CG-ZK/1 | Can compliance be proven without exposing private detail? | **RESEARCH — NOT CLAIMABLE** |
+
+L4 is a protocol, not a library: [spec/CG-ZK-1.md](../spec/CG-ZK-1.md). The envelope and the commitment/domain binding exist in `packages/zk-privacy/`; the circuit, prover and verifier do not, so no privacy guarantee is delivered by cryptography today. A proof must bind to a receipt that L2 already verified — ZK never replaces replay and never upgrades an UNKNOWN.
+
 ## Proof
 
 - **Playground (live):** [https://eslam-x.github.io/coreguard/PLAYGROUND.html](https://eslam-x.github.io/coreguard/PLAYGROUND.html)
 - **Demo:** `node demo.mjs`
-- **Tests:** 1967 / 1967 passing • Boundary audit PASS · Release gate GATE_PASS
+- **Tests:** 2453 / 2453 passing • Boundary audit PASS · Release gate GATE_PASS
 - **One-Pager:** [ONE-PAGER.md](ONE-PAGER.md)
