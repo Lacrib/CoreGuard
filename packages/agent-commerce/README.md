@@ -12,8 +12,16 @@ bytes approved, and for verifying any executed trace against that receipt.
 - **Fail-closed execution verification** — a consent plus an executed trace
   yields a verdict with named drift classes (AGR/1 taxonomy); incomplete or
   ambiguous evidence is never treated as a pass.
-- **stdio MCP server** (JSON-RPC 2.0, protocol `2025-06-18`) exposing 99 tools,
+- **stdio MCP server** (JSON-RPC 2.0, protocol `2025-06-18`) exposing 119 tools,
   all offline, all deterministic, zero keys.
+- **CG-W6/1 Stellar smart accounts** — 20 of those tools reason about agent
+  session keys: policy compile/evaluate with a counterfactual, signer and
+  threshold policy, envelope time/ledger bounds, memo and asset binding with
+  confusable-code detection, trustline capacity, Soroban authorization entries,
+  Stellar Asset Contract allowances, fee bumps, claimable balances, sponsored
+  reserves, sequence/replay guards, operation-set drift, DEX slippage, SEP-10
+  and SEP-24 evidence, and session-scoped receipts. Offline: no RPC, no
+  signing, no broadcast.
 
 MIT. Node ≥ 18. No network calls, no stored credentials, no wall clock.
 
@@ -195,7 +203,7 @@ These 10 tools extend CoreGuard into x402/machine/delegation evidence flows. **B
 |---|---|
 | `coreguard_parse_x402_challenge` | Parse/normalize x402 402 accepts; fail-closed on missing fields. |
 | `coreguard_authorize_x402_payment` | Evaluate challenge against policy (maxAmount, allowedNetworks/Assets/PayTo); decision only, no payment. |
-| `coreguard_verify_x402_settlement` | Verify caller-supplied settlement evidence against challenge; no network confirmation. |
+| `coreguard_verify_x402_settlement` | Verify caller-supplied settlement evidence against challenge; optional `receipt`/`chainId`/`tokenAddress`/`logScanControl` add the chain-side checks below. No network confirmation. |
 | `coreguard_reconcile_payment` | Reconcile authorization, settlement evidence, and receipt. |
 | `coreguard_meter_agent_usage` | Deterministic usage/cost metering from event amounts. |
 | `coreguard_register_machine` | Create local machine registration record from manifest; no external attestation. |
@@ -203,6 +211,41 @@ These 10 tools extend CoreGuard into x402/machine/delegation evidence flows. **B
 | `coreguard_verify_telemetry` | Verify telemetry structure/digest/signature presence; trust/physical truth not proven. |
 | `coreguard_verify_task_completion` | Verify completion evidence against task; evidence acceptance != physical proof. |
 | `coreguard_verify_delegation_chain` | Verify delegation chain structure/continuity; signatures not cryptographically verified without trust roots. |
+
+#### Convert a facilitator response into evidence, then check the chain side
+
+`settlementEvidenceFromFacilitator` maps a facilitator payload onto the evidence
+fields and always answers `UNVERIFIED`: the success flag is a hint, not proof.
+The chain side of the check lives beside it and is pure, so it runs without RPC:
+
+- `decodeErc20TransferLogs` reads the receipt's ERC-20 `Transfer` logs and
+  returns payer, payTo and amount. Token identity is the **contract address** in
+  the log (never the symbol), and `tx.from` is ignored because contract wallets
+  and routers move tokens from a different address. A reverted receipt, absent
+  logs, a malformed topic or an unknown token contract is a named failure, never
+  an empty success.
+- `verifyEvmSettlementReceipt` requires a caller-supplied `chainId` that the
+  challenge itself declares (a challenge without one reports `CHAIN_ID_UNBOUND`),
+  a successful receipt, the challenge's token contract and a `Transfer` paying
+  the challenge's exact `payTo`/amount. A near-miss token address, a different
+  payTo, a wrong chain or a mismatched amount each produce a named issue. Reorg
+  safety is only assessed when `finality: {blockNumber, headBlockNumber,
+  minConfirmations}` is supplied; otherwise `finality.assessed` is false and the
+  boundary says so.
+- `assessLogScanCoverage` refuses to read an empty `eth_getLogs` result as "no
+  settlement" unless a control query over recent blocks returns matches; a
+  provider whose control is also empty is reported as `FALSE_CLEAN`.
+
+```text
+settlementEvidenceFromFacilitator({ payload })        -> UNVERIFIED evidence
+verifyEvmSettlementReceipt({ challenge, receipt,
+  chainId, tokenAddress })                            -> VERIFIED | UNVERIFIED + issues
+assessLogScanCoverage({ provider, controlQuery })     -> USABLE | FALSE_CLEAN | UNKNOWN
+```
+
+The same boundary as the tools above applies: this checks caller-supplied
+receipt bytes and logs, it does not call an RPC, and `VERIFIED` means the
+supplied evidence matches the challenge — not that the chain was consulted.
 
 ### Wave 2 — CGCP/1 Mapping + Trusted Signatures
 

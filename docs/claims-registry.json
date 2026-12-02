@@ -23,14 +23,14 @@
       "VERIFIED": 21,
       "UNKNOWN": 6,
       "HYPOTHESIS": 0,
-      "RESEARCH": 1,
+      "RESEARCH": 3,
       "GATED": 3,
       "NOT_PERFORMED": 2
     },
     "verified": 21,
     "unknown": 6,
     "hypothesis": 0,
-    "research": 1,
+    "research": 3,
     "gated": 3,
     "notPerformed": 2,
     "external": 11,
@@ -91,7 +91,7 @@
       "derived": {
         "docsNode": {
           "executed": 140,
-          "skipListed": 90,
+          "skipListed": 91,
           "docsCovered": 34
         }
       },
