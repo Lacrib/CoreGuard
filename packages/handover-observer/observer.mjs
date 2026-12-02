@@ -130,6 +130,27 @@ export function metadataHashOf(receipt) {
   return sha256(Buffer.from(canonicalJson(block), "utf8"));
 }
 
+/** Receiver policy declaration (hold/carry) canonical form and digest. */
+export const RECEIVER_POLICY_HASH_RULE = "sha256:utf8(canonical receiver-policy declaration)";
+export const RECEIVER_POLICY_DIGEST_RULE = RECEIVER_POLICY_HASH_RULE;
+
+export function receiverPolicyBlockOf(value) {
+  if (isObject(value)) {
+    return value.receiver_policy ?? value.receiverPolicy ?? null;
+  }
+  return value;
+}
+
+export function receiverPolicyHashOf(value) {
+  const declared = receiverPolicyBlockOf(value);
+  if (typeof declared !== "string") return null;
+  return sha256(Buffer.from(canonicalJson(declared), "utf8"));
+}
+export const receiverPolicyDigestOf = receiverPolicyHashOf;
+export const receiverPolicyDigest = receiverPolicyHashOf;
+export const receiverPolicyHash = receiverPolicyHashOf;
+export const receiver_policy_hash = receiverPolicyHashOf;
+
 /** Stable identity for a verdict, so two observers can compare reports. */
 export function verdictDigest(verdict) {
   const { verdictDigest: _omit, ...rest } = verdict;
@@ -275,6 +296,21 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
     notEstablished.push("steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root");
   }
 
+  const declaredReceiverPolicy = typeof bundle.receiver_policy === "string"
+    ? bundle.receiver_policy
+    : (typeof bundle.receiverPolicy === "string" ? bundle.receiverPolicy : null);
+  if (declaredReceiverPolicy !== null) {
+    const receiverPolicyDigestField = bundle.receiver_policy_hash ?? bundle.receiver_policy_digest ?? bundle.receiverPolicyHash ?? bundle.receiverPolicyDigest ?? null;
+    const computedReceiverPolicyDigest = receiverPolicyHashOf(declaredReceiverPolicy);
+    add(
+      "receiver_policy digest matches its canonical form",
+      receiverPolicyDigestField !== null
+        && normalizeDigest(receiverPolicyDigestField) === normalizeDigest(computedReceiverPolicyDigest),
+      { declared: normalizeDigest(receiverPolicyDigestField), computed: normalizeDigest(computedReceiverPolicyDigest) },
+    );
+    notEstablished.push("receiver_policy coverage: the declaration only, not its enforcement by a third party");
+  }
+
   // The outcome is computed after every check, including steps_digest, so a
   // mismatch fails the record itself and not just a row. The append position is
   // kept last on purpose: verdict digests pin the checks array order.
@@ -292,6 +328,16 @@ export function verifyHandover(text, { observer, readAt, expectedId, sourceUrl }
       status: typeof bundle.status === "string" ? bundle.status : null,
       kind: typeof bundle.kind === "string" ? bundle.kind : null,
       recipientType: typeof bundle.recipient_type === "string" ? bundle.recipient_type : null,
+      // A handover may declare the receiving policy it expects: "hold" when one
+      // not-checked step holds the whole record, "carry" when that step
+      // travels as not-checked work product. Read here so it appears in the
+      // record; checkDeclaredPolicy compares the trace against it.
+      receiverPolicy: typeof bundle.receiver_policy === "string"
+        ? bundle.receiver_policy
+        : (typeof bundle.receiverPolicy === "string" ? bundle.receiverPolicy : null),
+      receiver_policy: typeof bundle.receiver_policy === "string"
+        ? bundle.receiver_policy
+        : (typeof bundle.receiverPolicy === "string" ? bundle.receiverPolicy : null),
       createdAt: typeof bundle.created_at === "string" ? bundle.created_at : null,
       stepCount: rawSteps.length,
       refusedReceiptIds: refused,

@@ -16,7 +16,7 @@
     {
       "id": "boundary-files",
       "label": "Boundary audit — files scanned",
-      "value": 1773,
+      "value": 1864,
       "unit": "files",
       "source": "docs/state-snapshot.json#boundaryAudit.filesScanned",
       "note": "Tracked files from `git ls-files` (ignored trees such as var/ are not counted)."
@@ -40,7 +40,7 @@
     {
       "id": "docs-skip-listed",
       "label": "Docs contract — skip-listed",
-      "value": 90,
+      "value": 91,
       "unit": "commands",
       "source": "docs/state-snapshot.json#docsNode.skipListed",
       "note": "Each skip has a named, still-true reason; unclassified commands fail the contract."

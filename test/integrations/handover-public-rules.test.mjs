@@ -74,7 +74,7 @@ test("the public negative control rejects step[5] and leaves the other bindings 
   const v = verifyHandover(TAMPERED, OBS);
   assert.equal(v.outcome, "verification_failed");
   assert.deepEqual(v.coverage, { steps: 41, receiptsVerified: 40, receiptsFailed: 1, operationsNotChecked: 1, declaredNotChecked: 1 });
-  assert.equal(v.verdictDigest, "sha256:68670fb9a92927992cbcd6fcc36de39806c0623bccd695cd6974df7f90c9fccb");
+  assert.equal(v.verdictDigest, "sha256:2922e1adb77bda0c4d957112ea05dd32614c28f0ff97cbb0318fa8242d1abe8e");
   assert.equal(verdictDigest(v), v.verdictDigest);
   assert.deepEqual(v.checks.filter((c) => !c.ok).map((c) => c.id), [
     "step[5] output_hash matches the decoded bytes",
@@ -92,7 +92,7 @@ test("the public negative control rejects step[5] and leaves the other bindings 
 test("the positive control still states what the record does not establish", () => {
   const v = verifyHandover(ZAM, OBS);
   assert.equal(v.outcome, "verified");
-  assert.equal(v.verdictDigest, "sha256:b4e6255e0e0df38d9675ad54088aff2cf6ceaa4dbe12834a88f0213c97b27d3f");
+  assert.equal(v.verdictDigest, "sha256:27bb29aae295aa38f6d494ff239699813d2cfc60dddd3efc439c06f035c77a88");
   assert.equal(v.checks.filter((c) => !c.ok).length, 0);
   assert.equal(v.coverage.receiptsVerified, 41);
   assert.ok(!v.notChecked.some((n) => ["steps_digest", "workflow-close metadata_hash"].includes(n.scope)));

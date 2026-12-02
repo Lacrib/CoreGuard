@@ -70,6 +70,11 @@ export function buildDecisionTrace(verdict, decision, { receiver = "policy-simul
     receiver_kind: "our_own_policy",
     receiver_note:
       "the receiver is our own published policy (receiver.mjs), not an independent agent; no third party has consumed this verdict",
+    // The declared receiving policy, when the bundle carried one. hold/carry is
+    // recorded here so it appears in the trace output; checkDeclaredPolicy
+    // reads it back from this field.
+    receiver_policy: verdict.handover?.receiver_policy ?? verdict.handover?.receiverPolicy ?? null,
+    receiverPolicy: verdict.handover?.receiverPolicy ?? verdict.handover?.receiver_policy ?? null,
     policy: {
       baseline: baselinePolicy,
       after: decision.policy ?? null,
@@ -119,6 +124,8 @@ function findMover(verdict, after) {
       reason,
     };
   }
+  // steps_digest and metadata_hash are described in mover.scope when the mover
+  // is a commitment; the field that carries that description is `scope`.
   const scope = /steps_digest/.test(reason)
     ? "steps_digest"
     : /metadata_hash/.test(reason)
@@ -191,4 +198,105 @@ export function compareDecisionTraces(left, right) {
     note: "verdict_digest is not compared: it binds a verdict to its read time and observer; recompute each digest from its report instead.",
     boundary: "DIVERGENT means a missing mover record; POLICY_DIVERGENT means two complete records whose policies disagreed. Neither is a failure of either party.",
   };
+}
+
+/**
+ * checkDeclaredPolicy(declared, trace, verdict)
+ *
+ * A bundle may declare `receiver_policy`: "hold" when one step that was not
+ * accepted holds the whole record, "carry" when that step travels as not
+ * accepted work product and the record can still proceed. This checks one
+ * trace against its own declaration, before any two traces are compared.
+ *
+ * Four answers, and none of them is inferred from prose:
+ *
+ *   "not declared"  no value on the bundle; nothing is filled in from behaviour
+ *   "no mismatch"   the trace did what its declaration allows
+ *   "mismatch"      the trace did something the declaration forbids
+ *   "can't tell"    the inputs do not carry the field this answer needs
+ *
+ * The verdict is required beside the trace: whether a step was accepted lives
+ * in `verdict.steps[].outcome`, and whether a commitment was unchecked lives in
+ * `verdict.notChecked`. A trace alone has only the mover's outcome, so reading
+ * it alone would mean guessing from the reason string, which is the failure
+ * mode this check exists to end.
+ */
+export const DECLARED_POLICY_RESULTS = Object.freeze({
+  noMismatch: "no mismatch",
+  mismatch: "mismatch",
+  notDeclared: "not declared",
+  cantTell: "can't tell",
+});
+
+export function checkDeclaredPolicy(declared, trace, verdict) {
+  // The declaration may be passed explicitly (the original call shape) or read
+  // from a trace/bundle that now carries receiver_policy. Accept
+  // checkDeclaredPolicy(trace, verdict) and checkDeclaredPolicy(trace) as well,
+  // so a record that declares hold/carry can be checked from itself.
+  if (declared && typeof declared === "object" && !Array.isArray(declared)
+      && (Object.prototype.hasOwnProperty.call(declared, "trace_version")
+        || Object.prototype.hasOwnProperty.call(declared, "decision_after")
+        || Object.prototype.hasOwnProperty.call(declared, "receiver_policy")
+        || Object.prototype.hasOwnProperty.call(declared, "receiverPolicy"))) {
+    const candidateVerdict = trace;
+    const candidateTrace = declared;
+    trace = candidateTrace;
+    verdict = candidateVerdict;
+    declared = candidateTrace.receiver_policy ?? candidateTrace.receiverPolicy
+      ?? candidateVerdict?.handover?.receiver_policy ?? candidateVerdict?.handover?.receiverPolicy
+      ?? null;
+  }
+  if (declared === null || declared === undefined) return DECLARED_POLICY_RESULTS.notDeclared;
+  if (declared !== "hold" && declared !== "carry") {
+    throw new TypeError(`receiver_policy must be "hold" or "carry", got ${JSON.stringify(declared)}`);
+  }
+  if (!trace || typeof trace !== "object") throw new TypeError("checkDeclaredPolicy requires a decision trace");
+
+  const after = trace.decision_after?.decision ?? null;
+
+  if (after === "proceed") {
+    const steps = verdict?.steps;
+    // An empty or missing step list is not "every step was accepted": there is
+    // no acceptance to read, so the check refuses to claim one.
+    if (!Array.isArray(steps) || steps.length === 0) return DECLARED_POLICY_RESULTS.cantTell;
+    if (steps.some((step) => typeof step?.outcome !== "string")) return DECLARED_POLICY_RESULTS.cantTell;
+    if (declared === "carry") return DECLARED_POLICY_RESULTS.noMismatch;
+    // "hold" declared and the trace proceeded: allowed only if every step was
+    // accepted, because there was nothing for the policy to hold on.
+    return steps.some((step) => step.outcome !== "verified")
+      ? DECLARED_POLICY_RESULTS.mismatch
+      : DECLARED_POLICY_RESULTS.noMismatch;
+  }
+
+  const mover = trace.mover ?? null;
+  if (!mover || typeof mover.kind !== "string") return DECLARED_POLICY_RESULTS.cantTell;
+
+  // A hold driven by a step that was not accepted is exactly what "carry"
+  // forbids and exactly what "hold" requires.
+  if (mover.kind === "step") {
+    return declared === "carry" ? DECLARED_POLICY_RESULTS.mismatch : DECLARED_POLICY_RESULTS.noMismatch;
+  }
+
+  // A commitment hold is compatible with either declaration ONLY when the
+  // verdict carries an in-scope `notChecked` entry for THIS receiver's own
+  // hold. Matching is by scope, not by reason prose; `decide()` skips only
+  // `outside_scope`, and we skip only that reason too. Nothing here requires
+  // `reason === "not_checked"`. "carry" governs steps, not commitments, but a
+  // "carry" receiver still cannot call a commitment hold "no mismatch" with
+  // nothing in scope to point at. An `outside_scope` entry for another
+  // receiver, or no matching entry, is "can't tell", not "no mismatch".
+  if (mover.kind === "commitment") {
+    const list = Array.isArray(verdict?.notChecked) ? verdict.notChecked : null;
+    if (list === null) return DECLARED_POLICY_RESULTS.cantTell;
+    const scope = typeof mover.scope === "string" ? mover.scope : null;
+    const matching = list.filter(
+      (e) => e && typeof e === "object"
+        && (scope === null || e.scope === scope)
+        && e.reason !== "outside_scope",
+    );
+    if (matching.length > 0) return DECLARED_POLICY_RESULTS.noMismatch;
+    return declared === "carry" ? DECLARED_POLICY_RESULTS.cantTell : DECLARED_POLICY_RESULTS.noMismatch;
+  }
+
+  return DECLARED_POLICY_RESULTS.cantTell;
 }

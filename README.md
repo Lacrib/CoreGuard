@@ -273,7 +273,7 @@ Then: **[Developer quickstart](docs/DEVELOPER-QUICKSTART.md)** (three calls) · 
 
 > Updated automatically after an authorized CoreGuard administrator saves website content. Only this managed block and the judges-language summary are changed by the website sync. Funding remains requested, not awarded; VERIFIED ≠ SAFE.
 
-**Last synced:** 2026-11-28T09:00:28.966Z · [Open the official website](https://coreguard-trust-and-defense.lovable.app/) · [Investor brief](https://coreguard-trust-and-defense.lovable.app/investors) · [Research blog](https://coreguard-trust-and-defense.lovable.app/blog) · [Judges — English](https://coreguard-trust-and-defense.lovable.app/stellar#stellar-review) · [الحكّام — العربية](https://coreguard-trust-and-defense.lovable.app/ar/stellar#stellar-review)
+**Last synced:** 2026-12-02T09:00:29.424Z · [Open the official website](https://coreguard-trust-and-defense.lovable.app/) · [Investor brief](https://coreguard-trust-and-defense.lovable.app/investors) · [Research blog](https://coreguard-trust-and-defense.lovable.app/blog) · [Judges — English](https://coreguard-trust-and-defense.lovable.app/stellar#stellar-review) · [الحكّام — العربية](https://coreguard-trust-and-defense.lovable.app/ar/stellar#stellar-review)
 
 **Brand settings:** orange #FF8A00 · glow #FFB547 · background #0B0F14 · logo Official CoreGuard shield
 
@@ -579,7 +579,7 @@ RPC, zero trust in the issuer, and an on-chain anchor on Core.
 | **L1 · Chain Receipt** | Execution captured from chain, receipt pinned to block hash |
 | **L2 · Deterministic Replay** | Production-grade: step-by-step audit trail, cryptographic replay hash, diff, report; MATCH/MISMATCH/UNKNOWN — no partial success ever upgrades to MATCH |
 | L3 · Merkle proof | Compact, privacy-friendly proof of a receipt sub-tree |
-| L4 · Zero-knowledge | Fully private execution proofs (research phase) |
+| L4 · Zero-knowledge | [**CG-ZK/1**](spec/CG-ZK-1.md) — privacy-preserving execution verification: proof envelope + commitment/domain binding implemented and tested; **no circuit, no prover, no verifier** → RESEARCH · NOT CLAIMABLE |
 
 ### Honest scope
 
@@ -1208,7 +1208,7 @@ submission/  Investor / Core Submission Pack (15 items) — run `npm run demo:90
 | **v0.3 — Passport / reputation + risk findings** | ✅ first-pass shipped (2026-09-25): integration state machine + unified states · CoreGuard Conformance Suite (CG-CS/1) · **Evidence Passport** machine-readable registry · **Reputation (CG-RP/1) + risk-findings (CG-RF/1)** as enforced deterministic code (`npm run ladder:status` / `ladder:passport` / `ladder:dashboard` / `ladder:findings` / `ladder:reputation` — scratch `docs/live-integration-and-adoption-ladder-2026-09-25.md`); reputation = recorded external milestones only (never an amount); findings are risk findings only, never a fuzzy safety score |
 | **v0.3.1 — Verification & Integration Platform** | ✅ shipped (2026-09-26, continuous build): L0–L4 machine (`verify:levels` — L1 now needs a chain confirmation, structure alone is UNKNOWN) · 13-state integration machine (`integration:states`) · six-method **adapter contract** with DRY_RUN honesty (`adapters:status`) · **Partner Sandbox** 8 offline scenarios (`partner:sandbox`) · **Attack Lab** 10 tamper cases (`attack-lab`) · **Evidence Passport v2** (`passport:v2`) · dashboard **Control Plane** (derived only, `$0`/0/0 stay visible); map: `docs/verification-and-integration-platform-2026-09-26.md` |
 | **v0.3.2 — Commercial surfaces** | ✅ shipped (2026-09-26): the two roadmap rows that were prose-only are now real code — **CG-WH/1** webhook receiver (`npm run webhook`: domain-separated HMAC over exact bytes, replay window that rejects stale AND future-dated deliveries, mandatory Idempotency-Key whose replay never re-runs the handler; no keyless mode, DRY_RUN never performs) · **X402/1** harness (`npm run x402`: canonical 402 challenge, and no price — none, zero, or unlocked — opens a payment gate; `settle()` books $0) · **CG-CR/1** machine-readable conformance report with `badgeIssuers: 0` (`conformance:report`) · three-verb **quickstart** (`quickstart`) · five-tier **commercial packaging** with prices LOCKED and a build-failing test that checks every cited path and any `$` amount (`docs/commercial-packaging-2026-09-26.md`) |
-| **v0.4 — ZK privacy proofs (L4)** | 🔬 research |
+| **v0.4 — ZK privacy proofs (L4)** | 🔬 **research · NOT CLAIMABLE** — [CG-ZK/1](spec/CG-ZK-1.md) protocol: specification set + [envelope/binding layer](packages/zk-privacy/index.mjs) + adversarial and leakage tests + offline demo (`npm run zk:envelope`). No circuit, no prover, no verifier, no benchmark. Research brief: [docs/CG-ZK-1-RESEARCH-BRIEF-2026-12.md](docs/CG-ZK-1-RESEARCH-BRIEF-2026-12.md) · numbered front matter: [draft-00](spec/CG-ZK-1-draft-00.md) · [conformance corpus](conformance/README.md) · [known gaps](docs/KNOWN-GAPS.md) · [HTTP stub + OpenAPI](spec/zk-http-api-v0.1.md) · [TLA+ binding model](formal/README.md) |
 | **Pi Network (cross-network)** | **PREPARED / DRY_RUN / PLAN_ONLY** — execution-truth layer and killer-feature plan prepared for Pi mainnet; no Pi mainnet TX/anchor verified, no live integration/customer/revenue claimed in this cycle — [PI-KILLER-FEATURES.md](docs/PI-KILLER-FEATURES.md) |
 
 **Stellar honesty mirror (what is NOT claimed):** signed mainnet funded transfers
