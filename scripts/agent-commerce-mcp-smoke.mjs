@@ -4,7 +4,7 @@
  *
  * Proves, with a live JSON-RPC 2.0 stdio process:
  *   - initialize responds with the expected protocol/version identity
- *   - tools/list exposes the 10 tools with inputSchema + outputSchema
+ *   - tools/list exposes the 119 tools with inputSchema + outputSchema
  *   - coreguard_authorize returns a CGCR/1 receipt (structuredContent)
  *   - coreguard_verify_execution returns VERIFIED on exact execution
  *   - coreguard_verify_execution returns INVALID with named drift on escalation
@@ -17,6 +17,9 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { WAVE5_TOOLS } from '../packages/agent-commerce/wave5.mjs';
+import { WAVE6_TOOLS } from '../packages/agent-commerce/wave6.mjs';
+import { STELLAR_GATE_TOOLS } from '../packages/agent-commerce/stellar-gate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MCP_PATH = resolve(here, '../packages/agent-commerce/mcp.mjs');
@@ -104,15 +107,33 @@ async function main() {
     });
 
     let listed;
-    await run('tools/list exposes 10 tools with inputSchema+outputSchema', async () => {
+    await run('tools/list exposes 119 tools with inputSchema+outputSchema', async () => {
       listed = await request('tools/list', {});
       const tools = listed.result?.tools || [];
       const names = tools.map(t => t.name).sort();
       const expected = [
-        'coreguard_assess_risk','coreguard_authorize','coreguard_build_attestation','coreguard_consumption_status',
-        'coreguard_decide_outcome','coreguard_inspect_identity','coreguard_profile_reference',
-        'coreguard_verify_attestation','coreguard_verify_consent','coreguard_verify_execution'
-      ];
+        "coreguard_assess_bridge_risk","coreguard_assess_credit_line_utilization","coreguard_assess_defi_position_risk","coreguard_assess_fx_quote_risk",
+        "coreguard_assess_loan_application","coreguard_assess_machine_sla","coreguard_assess_risk","coreguard_assess_sanctions_screening_evidence",
+        "coreguard_attest_batch","coreguard_audit_server_manifest","coreguard_audit_transaction","coreguard_authorize",
+        "coreguard_authorize_x402_payment","coreguard_budget_runway","coreguard_build_attestation","coreguard_check_limits",
+        "coreguard_check_lookalike","coreguard_compile_policy","coreguard_consumption_status","coreguard_create_incident_war_room",
+        "coreguard_create_intent","coreguard_create_machine_task","coreguard_create_robot_mission_receipt","coreguard_decide_outcome",
+        "coreguard_describe_surface","coreguard_detect_spend_anomaly","coreguard_diff_policies","coreguard_diff_tool_surface",
+        "coreguard_emit_test_vectors","coreguard_explain_decision","coreguard_freeze_agent","coreguard_generate_boundary_cases",
+        "coreguard_generate_payment_compliance_packet","coreguard_incident_timeline","coreguard_inspect_identity","coreguard_issue_receipt",
+        "coreguard_meter_agent_usage","coreguard_parse_iso20022_payment","coreguard_parse_x402_challenge","coreguard_profile_reference",
+        "coreguard_reconcile_payment","coreguard_redact_receipt","coreguard_register_machine","coreguard_revoke_consent",
+        "coreguard_scan_tool_descriptions","coreguard_simulate_spend","coreguard_translate_receipt","coreguard_verify_attestation",
+        "coreguard_verify_bank_transfer_evidence","coreguard_verify_batch_proof","coreguard_verify_collateral_packet","coreguard_verify_consent",
+        "coreguard_verify_coredao_settlement_evidence","coreguard_verify_cross_border_instruction","coreguard_verify_delegation_chain","coreguard_verify_escrow_milestone",
+        "coreguard_verify_evidence_bundle","coreguard_verify_evm_settlement_evidence","coreguard_verify_execution","coreguard_verify_invoice_match",
+        "coreguard_verify_pi_payment_evidence","coreguard_verify_receipt","coreguard_verify_robot_mission_evidence","coreguard_verify_stablecoin_reserve_evidence",
+        "coreguard_verify_stellar_settlement_evidence","coreguard_verify_swift_remittance_evidence","coreguard_verify_task_completion","coreguard_verify_telemetry",
+        "coreguard_verify_web3_signature_evidence","coreguard_verify_x402_settlement",
+        ...WAVE5_TOOLS.map((t) => t.name),
+        ...WAVE6_TOOLS.map((t) => t.name),
+        ...STELLAR_GATE_TOOLS.map((t) => t.name),
+      ].sort();
       assert(JSON.stringify(names) === JSON.stringify(expected), `unexpected tool names: ${names.join(',')}`);
       for (const t of tools) {
         assert(t.inputSchema?.type === 'object', `${t.name} missing inputSchema`);
@@ -194,6 +215,31 @@ async function main() {
       assert(!ver.result?.isError, `verify failed: ${ver.result?.content?.[0]?.text}`);
       const decision = ver.result.structuredContent.decision || ver.result.structuredContent.verdict || ver.result.structuredContent.status;
       assert(typeof decision === 'string', 'missing decision/verdict/status');
+    });
+
+    await run('Stellar gate preflight → bind → verify → export → vectors', async () => {
+      const S = 'G' + 'A'.repeat(55);
+      const D = 'G' + 'B'.repeat(55);
+      const env = 'AAAAAgAAA' + 'Q'.repeat(120);
+      const proj = { network: 'testnet', sourceAccount: S, destination: D, asset: 'native', amount: '5', memo: 'cg-sg-smoke', sequence: '1' };
+      const proposal = { ...proj, envelopeXdr: env, envelopeProjection: proj, nonce: 'nonce-smoke', scopes: ['pay'], agentScopes: ['pay', 'read'], timeBounds: { minTime: NOW, maxTime: '1794661200' } };
+      const policy = { allowedNetworks: ['testnet'], allowedAssets: ['native'], allowedDestinations: [D], maxAmount: '100', requireMemo: true, requireNonce: true, requireTimeBounds: true, requiredScopes: ['pay'], usedNonces: [] };
+      const pre = await request('tools/call', { name: 'coreguard_preflight_stellar_agent_payment', arguments: { proposal, policy, nowSeconds: NOW } });
+      assert(!pre.result?.isError, `preflight failed: ${pre.result?.content?.[0]?.text}`);
+      const auth = pre.result.structuredContent;
+      assert(auth.verdict === 'ALLOW', `expected ALLOW, got ${auth.verdict}`);
+      const bound = await request('tools/call', { name: 'coreguard_bind_stellar_authorization', arguments: { authorization: auth, envelopeXdr: env, observed: proj } });
+      assert(!bound.result?.isError, `bind failed: ${bound.result?.content?.[0]?.text}`);
+      const binding = bound.result.structuredContent;
+      assert(binding.statusValue === 'BOUND', `expected BOUND, got ${binding.statusValue}`);
+      const ev = { network: 'testnet', envelopeXdr: env, txHash: 'ab'.repeat(32), successful: true, ledger: 123, resultXdr: 'AAAAAAAAAAAAAA==', operation: proj };
+      const ver = await request('tools/call', { name: 'coreguard_verify_stellar_submission_evidence', arguments: { binding, evidence: ev } });
+      assert(!ver.result?.isError, `verify failed: ${ver.result?.content?.[0]?.text}`);
+      assert(ver.result.structuredContent.verdict === 'VERIFIED', 'expected VERIFIED');
+      const pack = await request('tools/call', { name: 'coreguard_export_stellar_evidence_pack', arguments: { items: [auth, binding, ver.result.structuredContent] } });
+      assert(!pack.result?.isError && pack.result.structuredContent.root, 'evidence pack failed');
+      const vectors = await request('tools/call', { name: 'coreguard_stellar_adversarial_vectors', arguments: { family: 'stellar-agent-gate' } });
+      assert(!vectors.result?.isError && vectors.result.structuredContent.count === 16, 'vectors failed');
     });
 
     await run('malformed input returns stable structured error and server survives', async () => {

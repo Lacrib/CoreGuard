@@ -8,7 +8,7 @@
     {
       "id": "tests",
       "label": "Tests (full suite, machine-pinned)",
-      "value": 1955,
+      "value": 2453,
       "unit": "tests",
       "source": "docs/state-snapshot.json#testsTotal",
       "note": "Pass count of the last green `npm test`; the suite asserts this number."
@@ -40,7 +40,7 @@
     {
       "id": "docs-skip-listed",
       "label": "Docs contract — skip-listed",
-      "value": 89,
+      "value": 91,
       "unit": "commands",
       "source": "docs/state-snapshot.json#docsNode.skipListed",
       "note": "Each skip has a named, still-true reason; unclassified commands fail the contract."
@@ -48,7 +48,7 @@
     {
       "id": "docs-covered",
       "label": "Docs contract — docs covered",
-      "value": 33,
+      "value": 34,
       "unit": "docs",
       "source": "docs/state-snapshot.json#docsNode.docsCovered",
       "note": "Documents that contributed at least one executed command."

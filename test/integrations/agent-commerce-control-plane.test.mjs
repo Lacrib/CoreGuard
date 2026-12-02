@@ -32,6 +32,7 @@ function planeIn(dir, extra = {}) {
     now: pinnedClock,
     lockTimeoutMs: 500,
     staleLockMs: 60000,
+    create: true,
     ...extra,
   });
 }
@@ -255,7 +256,7 @@ test("the audit trail is hash-chained, verifies clean, and names the first tampe
   const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
   try {
     const storePath = join(dir, "cp.json");
-    const cp = createControlPlane({ storePath, now: pinnedClock, lockTimeoutMs: 500 });
+    const cp = createControlPlane({ storePath, now: pinnedClock, lockTimeoutMs: 500, create: true });
     cp.upsertAgent({ id: "a1" });
     cp.upsertPolicy({ id: "p1", spendLimitMinor: "100" });
     cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", merchant: "m1", amountMinor: "100" });
@@ -286,7 +287,7 @@ test("a stale lock from a dead process is broken instead of wedging the plane", 
   const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
   try {
     const storePath = join(dir, "cp.json");
-    const cp = createControlPlane({ storePath, now: pinnedClock, lockTimeoutMs: 200, staleLockMs: 50 });
+    const cp = createControlPlane({ storePath, now: pinnedClock, lockTimeoutMs: 200, staleLockMs: 50, create: true });
     const lockPath = storePath + ".lock";
     const fd = openSync(lockPath, "wx");
     writeSync(fd, "dead-holder");
@@ -323,6 +324,218 @@ test("the report carries counts, the active spec, chain status and a body hash",
     assert.match(report.reportHash, /^sha256:[0-9a-f]{64}$/);
     assert.ok(report.boundary.includes("NOT_BUILT"));
     assert.equal(report.recentAudit.length, report.counts.audit);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-01: missing amountMinor is refused when monetary policy applies and cannot be committed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    cp.upsertPolicy({ id: "p1", spendLimitMinor: "1000", dailyLimitMinor: "1000", requireApprovalAboveMinor: "500" });
+
+    const evalMissing = cp.evaluate({ agentId: "a1", policyId: "p1", merchant: "m1" });
+    assert.equal(evalMissing.allowed, false);
+    assert.ok(evalMissing.reasons.includes("AMOUNT_REQUIRED"));
+
+    const committed = cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", merchant: "m1" });
+    assert.equal(committed.committed, false);
+    assert.ok(committed.reasons.includes("AMOUNT_REQUIRED"));
+    assert.equal(cp.spend({ agentId: "a1" }).totalMinor, "0");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-02: missing merchant/address/currency are refused when policy declares those constraints", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    cp.upsertPolicy({
+      id: "p1",
+      allowMerchants: ["m-good"],
+      allowAddresses: ["0xgood"],
+      currency: "USD",
+      spendLimitMinor: "1000",
+    });
+
+    const missing = cp.evaluate({ agentId: "a1", policyId: "p1", amountMinor: "400" });
+    assert.equal(missing.allowed, false);
+    assert.ok(missing.reasons.includes("MERCHANT_MISSING"));
+    assert.ok(missing.reasons.includes("ADDRESS_MISSING"));
+    assert.ok(missing.reasons.includes("CURRENCY_MISSING"));
+
+    const commit = cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", amountMinor: "400" });
+    assert.equal(commit.committed, false);
+    assert.ok(commit.reasons.includes("MERCHANT_MISSING"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-03: malformed approval expiresAt is rejected at creation and never treated as valid", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    cp.upsertPolicy({ id: "p1", spendLimitMinor: "10000", requireApprovalAboveMinor: "100" });
+
+    assert.throws(
+      () => cp.requestApproval({ id: "ap-bad", agentId: "a1", policyId: "p1", merchant: "m1", amountMinor: "500", expiresAt: "not-a-date" }),
+      /expiresAt/,
+    );
+
+    // Simulate legacy/corrupted state: an unparseable expiresAt must not authorise.
+    const storePath = join(dir, "cp.json");
+    const state = JSON.parse(readFileSync(storePath, "utf8"));
+    state.approvals["ap-legacy"] = {
+      id: "ap-legacy",
+      agentId: "a1",
+      policyId: "p1",
+      merchant: "m1",
+      address: null,
+      amountMinor: "500",
+      currency: null,
+      status: "approved",
+      requestedAt: PINNED_NOW,
+      requestedBy: null,
+      expiresAt: "not-a-date",
+      decidedAt: PINNED_NOW,
+      decidedBy: "ops",
+      reason: null,
+      hash: "sha256:legacy",
+    };
+    writeFileSync(storePath, JSON.stringify(state, null, 2));
+
+    const evalLegacy = cp.evaluate({ agentId: "a1", policyId: "p1", merchant: "m1", amountMinor: "500", approvalId: "ap-legacy" });
+    assert.equal(evalLegacy.allowed, false);
+    assert.ok(evalLegacy.reasons.includes("APPROVAL_EXPIRES_AT_INVALID"));
+
+    const commit = cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", merchant: "m1", amountMinor: "500", approvalId: "ap-legacy" });
+    assert.equal(commit.committed, false);
+    assert.ok(commit.reasons.includes("APPROVAL_EXPIRES_AT_INVALID"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("CP-06: missing store refuses to open without create:true", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    assert.throws(
+      () => createControlPlane({ storePath: join(dir, "missing.json"), now: pinnedClock }),
+      /STORE_MISSING|store missing/i,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-07: reserved/prototype ids are rejected", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    assert.throws(() => cp.upsertAgent({ id: "__proto__" }), /reserved key|must match/);
+    assert.throws(() => cp.upsertPolicy({ id: "constructor", spendLimitMinor: "1" }), /reserved key|must match/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-12 boundary improvement: auditAnchor reports local head and verifyAnchor detects tail mismatch", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    const anchor = cp.auditAnchor();
+    assert.equal(anchor.ok, true);
+    assert.match(anchor.headHash, /^sha256:/);
+    assert.equal(cp.verifyAnchor({ headHash: anchor.headHash, length: anchor.length }).ok, true);
+    cp.upsertPolicy({ id: "p1" });
+    const mismatch = cp.verifyAnchor({ headHash: anchor.headHash, length: anchor.length });
+    assert.equal(mismatch.ok, false);
+    assert.equal(mismatch.headOk, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-12 bounded improvement: optional local HMAC anchor verifies with same key and fails with wrong key", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    const anchor = cp.auditAnchor({ hmacKey: "secret-key-123" });
+    assert.equal(anchor.hmac, "hmac-sha256");
+    assert.match(anchor.hmacSha256, /^[0-9a-f]{64}$/);
+    assert.equal(cp.verifyAnchor({ ...anchor, hmacKey: "secret-key-123" }).ok, true);
+    assert.equal(cp.verifyAnchor({ ...anchor, hmacKey: "wrong-key" }).hmacOk, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// CP-02 asked for one regression per field: the combined test above proves the
+// three refusals together, these pin each field alone so a change that reopens
+// one of them cannot hide behind the other two.
+
+test("CP-02 (merchant alone): a policy that lists merchants refuses a missing merchant", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    cp.upsertPolicy({ id: "p1", allowMerchants: ["m-good"] });
+
+    const missing = cp.evaluate({ agentId: "a1", policyId: "p1", amountMinor: "400" });
+    assert.equal(missing.allowed, false);
+    assert.ok(missing.reasons.includes("MERCHANT_MISSING"), JSON.stringify(missing.reasons));
+
+    const committed = cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", merchant: "m-good", amountMinor: "400" });
+    assert.equal(committed.committed, true, JSON.stringify(committed.reasons));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-02 (address alone): a policy that lists addresses refuses a missing address", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    cp.upsertPolicy({ id: "p1", allowAddresses: ["0xgood"] });
+
+    const missing = cp.evaluate({ agentId: "a1", policyId: "p1", amountMinor: "400" });
+    assert.equal(missing.allowed, false);
+    assert.ok(missing.reasons.includes("ADDRESS_MISSING"), JSON.stringify(missing.reasons));
+
+    const committed = cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", address: "0xgood", amountMinor: "400" });
+    assert.equal(committed.committed, true, JSON.stringify(committed.reasons));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CP-02 (currency alone): a policy that pins a currency refuses a missing one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cgcp-"));
+  try {
+    const cp = planeIn(dir);
+    cp.upsertAgent({ id: "a1" });
+    cp.upsertPolicy({ id: "p1", currency: "USD" });
+
+    const missing = cp.evaluate({ agentId: "a1", policyId: "p1", amountMinor: "400" });
+    assert.equal(missing.allowed, false);
+    assert.ok(missing.reasons.includes("CURRENCY_MISSING"), JSON.stringify(missing.reasons));
+
+    const mismatch = cp.commitExecution({ id: "e1", agentId: "a1", policyId: "p1", amountMinor: "400", currency: "EUR" });
+    assert.equal(mismatch.committed, false);
+    assert.ok(mismatch.reasons.includes("CURRENCY_MISMATCH"));
+
+    const committed = cp.commitExecution({ id: "e2", agentId: "a1", policyId: "p1", amountMinor: "400", currency: "USD" });
+    assert.equal(committed.committed, true, JSON.stringify(committed.reasons));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
