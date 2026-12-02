@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MCP_PATH = resolve(here, "../../packages/agent-commerce/mcp.mjs");
+import { WAVE5_TOOLS } from "../../packages/agent-commerce/wave5.mjs";
+import { WAVE6_TOOLS } from "../../packages/agent-commerce/wave6.mjs";
+import { STELLAR_GATE_TOOLS } from "../../packages/agent-commerce/stellar-gate.mjs";
 
 const MERCHANT = "0x0000000000000000000000000000000000000042";
 const AGENT = "0x000000000000000000000000000000000000000d";
@@ -142,7 +145,7 @@ test("MCP initialize answers the pinned protocol version and server info", async
   });
 });
 
-test("tools/list exposes the 10 provider-independent tools with schemas", async () => {
+test("tools/list exposes the 119 provider-independent tools with schemas", async () => {
   await withServer(async ({ request }) => {
     await request("initialize", {});
     const res = await request("tools/list", {});
@@ -159,6 +162,69 @@ test("tools/list exposes the 10 provider-independent tools with schemas", async 
         "coreguard_decide_outcome",
         "coreguard_profile_reference",
         "coreguard_consumption_status",
+        "coreguard_parse_x402_challenge",
+        "coreguard_authorize_x402_payment",
+        "coreguard_verify_x402_settlement",
+        "coreguard_reconcile_payment",
+        "coreguard_meter_agent_usage",
+        "coreguard_register_machine",
+        "coreguard_create_machine_task",
+        "coreguard_verify_telemetry",
+        "coreguard_verify_task_completion",
+        "coreguard_verify_delegation_chain",
+        "coreguard_create_intent",
+        "coreguard_issue_receipt",
+        "coreguard_verify_receipt",
+        "coreguard_check_limits",
+        "coreguard_revoke_consent",
+        "coreguard_audit_transaction",
+        "coreguard_compile_policy",
+        "coreguard_explain_decision",
+        "coreguard_simulate_spend",
+        "coreguard_diff_policies",
+        "coreguard_generate_boundary_cases",
+        "coreguard_audit_server_manifest",
+        "coreguard_scan_tool_descriptions",
+        "coreguard_check_lookalike",
+        "coreguard_diff_tool_surface",
+        "coreguard_verify_evidence_bundle",
+        "coreguard_redact_receipt",
+        "coreguard_attest_batch",
+        "coreguard_verify_batch_proof",
+        "coreguard_freeze_agent",
+        "coreguard_budget_runway",
+        "coreguard_detect_spend_anomaly",
+        "coreguard_incident_timeline",
+        "coreguard_translate_receipt",
+        "coreguard_emit_test_vectors",
+        "coreguard_describe_surface",
+        "coreguard_parse_iso20022_payment",
+        "coreguard_verify_cross_border_instruction",
+        "coreguard_assess_fx_quote_risk",
+        "coreguard_verify_swift_remittance_evidence",
+        "coreguard_verify_bank_transfer_evidence",
+        "coreguard_assess_sanctions_screening_evidence",
+        "coreguard_verify_invoice_match",
+        "coreguard_generate_payment_compliance_packet",
+        "coreguard_verify_stellar_settlement_evidence",
+        "coreguard_verify_evm_settlement_evidence",
+        "coreguard_verify_coredao_settlement_evidence",
+        "coreguard_verify_pi_payment_evidence",
+        "coreguard_assess_bridge_risk",
+        "coreguard_assess_defi_position_risk",
+        "coreguard_verify_web3_signature_evidence",
+        "coreguard_verify_stablecoin_reserve_evidence",
+        "coreguard_create_robot_mission_receipt",
+        "coreguard_verify_robot_mission_evidence",
+        "coreguard_assess_machine_sla",
+        "coreguard_assess_loan_application",
+        "coreguard_verify_collateral_packet",
+        "coreguard_assess_credit_line_utilization",
+        "coreguard_verify_escrow_milestone",
+        "coreguard_create_incident_war_room",
+        ...WAVE5_TOOLS.map((t) => t.name),
+        ...WAVE6_TOOLS.map((t) => t.name),
+        ...STELLAR_GATE_TOOLS.map((t) => t.name),
       ]
     );
     for (const t of res.result.tools) {

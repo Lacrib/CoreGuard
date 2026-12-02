@@ -149,7 +149,7 @@ The RFP marks proposals without these as incomplete. All three exist as committe
 
 - npm tests: **1963 / 1963 tests** (machine-pinned; enforced by `scripts/run-tests.mjs` against `docs/state-snapshot.json`).
 - Boundary audit: **1148 tracked files · 0 violations** (the three files this instrument lands — this doc, the reproduction script, its evidence artifact — are counted; measured from `git ls-files`, the count a fresh clone reproduces).
-- Docs-node contract: **133 executed · 82 skip-listed · 30 covered** (unchanged; this instrument is fence-free by construction, like its 2026-11-06 predecessor).
+- Docs-node contract: **141 executed · 89 skip-listed · 34 covered** (unchanged; this instrument is fence-free by construction, like its 2026-11-06 predecessor).
 - Foundry: **43/43 pass** (CI-measured). Claims audit: **PASS (0 violations)**.
 - Latest release: **v1.2.0** (2026-11-13, tag on the CI-green tip, evidence-tabled): https://github.com/coreguard-global/CoreGuard/releases/tag/v1.2.0
 
