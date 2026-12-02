@@ -263,7 +263,10 @@ export async function verifyConsent(consent) {
 export async function verifyExecution(consent, trace, { consumedSet } = {}) {
   requireConsent(consent);
   const ledger = consumedSet ?? processConsumed;
-  const alreadyConsumed = ledger.has(consent.receiptId);
+  // Ledger reads/writes are awaited so an asynchronous adapter (a shared or
+  // remote consumption store) is a first-class injection. A plain Set still
+  // works unchanged: awaiting a non-promise is the value itself.
+  const alreadyConsumed = (await ledger.has(consent.receiptId)) === true;
 
   const verification = await verifyReceipt(consent.receipt, null, consent.intent, consent.policy, trace);
   const risk = assessRisk({ intent: consent.intent, policy: consent.policy, trace, consumed: alreadyConsumed });
@@ -272,7 +275,7 @@ export async function verifyExecution(consent, trace, { consumedSet } = {}) {
   const drift = nameDrift(consent.intent, trace);
   const verified = verification.result === "VERIFIED" && !hardFail && risk.classification === "CLEAN";
 
-  if (verified && consent.intent.singleUse) ledger.add(consent.receiptId);
+  if (verified && consent.intent.singleUse) await ledger.add(consent.receiptId);
 
   return {
     spec: AGENT_COMMERCE_VERSION,
@@ -282,7 +285,9 @@ export async function verifyExecution(consent, trace, { consumedSet } = {}) {
     risk,
     driftNamed: drift,
     consumed: alreadyConsumed || verified,
-    consumedLedger: "process-local (durable single-use anchoring NOT_BUILT)",
+    consumedLedger: consumedSet
+      ? "caller-supplied ledger — process-local Set, AC-CS/1 file store (cross-process on this host), or an asynchronous shared store; a global register and on-chain anchoring are NOT_BUILT"
+      : "process-local — pass an AC-CS/1 store for cross-process anchoring on this host; cross-host reconciliation is CG-SPEND/1; a global register and on-chain anchoring are NOT_BUILT",
     boundary:
       "execution verification never decides delivery conformity (DDE/1); VERIFIED ≠ SAFE; the actor is declared, never detected",
   };
@@ -299,6 +304,27 @@ export {
   aer1Outcome,
   selfCheck as aer1SelfCheck,
 } from "./aer1.mjs";
+
+// CG-OBS/1 — the observation ledger: a verification is an event, not a property
+// of the run. One immutable record per (observer, read), carrying who looked,
+// what access they held, which bytes they recomputed, when they read, and why a
+// check did not happen. A later read adds evidence; it never rewrites the
+// earlier one, and it never replays the action.
+export {
+  OBSERVATION_VERSION,
+  CHECK_OUTCOMES,
+  NOT_CHECKED_REASONS,
+  OBSERVATION_CODES,
+  parseInstant,
+  observationId,
+  recordObservation,
+  createLedger,
+  appendObservation,
+  buildLedger,
+  accrue as accrueObservations,
+  describeAccrual,
+  selfCheck as observationsSelfCheck,
+} from "./observations.mjs";
 
 // CG-ANCHOR/1 — the anchor service we run ourselves: Ed25519 attestations that
 // verify offline, an append-only hash-chained log, one Merkle root over it, and
@@ -399,3 +425,52 @@ export {
   assertDecisionInvariants,
   selfCheck as decisionSelfCheck,
 } from "./decision.mjs";
+
+// CGCP/1 — self-hosted Policy & Evidence Control Plane: versioned policies,
+// approvals, spend windows, execution/verification ledgers, revocation, a
+// hash-chained audit trail, an authenticated HTTP API and a CLI. Single host,
+// single API key; multi-tenant RBAC/SSO, distributed HA and KMS are NOT_BUILT.
+export {
+  CONTROL_PLANE_VERSION,
+  CONTROL_PLANE_SCHEMA,
+  CONTROL_PLANE_BOUNDARY,
+  CONTROL_PLANE_DECISION_REASONS,
+  createControlPlane,
+  verifyAuditChain,
+} from "./control-plane.mjs";
+
+export {
+  createControlPlaneHandler,
+  createControlPlaneServer,
+  startControlPlaneServer,
+} from "./control-plane-http.mjs";
+
+// CG-ME/1 - Machine Economy Wave 1: deterministic offline x402/machine/delegation
+// verification and evidence records. No custody, no broadcast, no network calls;
+// physical-world truth/signature trust roots NOT proven here. VERIFIED != SAFE.
+export {
+  MACHINE_ECONOMY_VERSION,
+  MACHINE_ECONOMY_BOUNDARY,
+  parseX402Challenge,
+  authorizeX402Payment,
+  verifyX402Settlement,
+  reconcilePayment,
+  meterAgentUsage,
+  registerMachine,
+  createMachineTask,
+  verifyTelemetry,
+  verifyTaskCompletion,
+  verifyDelegationChain,
+  machineEconomySelfCheck,
+} from "./machine-economy.mjs";
+
+// CGCP/1 MCP Wave 2 mapping tools (file-backed single-host control plane).
+export {
+  CGCP_MCP_BOUNDARY,
+  createIntent,
+  issueReceipt,
+  verifyReceipt as verifyCgcpReceipt,
+  checkLimits,
+  revokeConsent,
+  auditTransaction,
+} from "./cgcp-mcp-tools.mjs";
