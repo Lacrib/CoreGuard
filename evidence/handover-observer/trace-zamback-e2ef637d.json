@@ -1,0 +1,54 @@
+{
+  "trace_version": "CG-HANDOVER-TRACE/1",
+  "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+  "verdict_digest": "sha256:79cba80f49c64f4f1932f7901044360c9ff763b363754486a854771963839e51",
+  "verdict_outcome": "verified",
+  "observer": "coreguard-observer:cli",
+  "read_at": "2026-11-27T12:00:00.000Z",
+  "receiver": "policy-simulation:receiver.mjs",
+  "receiver_kind": "our_own_policy",
+  "receiver_note": "the receiver is our own published policy (receiver.mjs), not an independent agent; no third party has consumed this verdict",
+  "policy": {
+    "baseline": "issuer_summary",
+    "after": {
+      "requireWorkflowReceipt": true,
+      "requireAllStepsSuccessful": true,
+      "requireMerkle": true
+    }
+  },
+  "decision_before": {
+    "decision": "proceed",
+    "basis": "issuer summary only: status=accepted, receipt_checks.checked=41, not_checked=1 (listed but not interpreted)"
+  },
+  "decision_after": {
+    "decision": "hold",
+    "reasons": [
+      "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused",
+      "step[18] receipt d36b7021-90eb-4a1f-9ea4-60d5bc45540b: recorded status is refused; the receipt bytes verify, the operation did not complete"
+    ]
+  },
+  "mover": {
+    "kind": "step",
+    "index": 18,
+    "receipt_id": "d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+    "outcome": "not_checked",
+    "status": "refused",
+    "tool": "handover",
+    "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused"
+  },
+  "changed": true,
+  "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused",
+  "action_taken": "hold",
+  "simulated": true,
+  "limits": [
+    "the receiver is a published policy, not an independent agent",
+    "decision_before reads the issuer summary and does not recompute the record",
+    "a changed decision is evidence about this policy, not about a third party's behaviour",
+    "issuer identity: the bundle publishes no pinned signing key",
+    "outside timestamp: no independent time source is consulted",
+    "result correctness: a matching digest says the record is unchanged, not that the work was right",
+    "metadata_hash coverage: the canonical block binds six string members; it does not authenticate the issuer",
+    "steps_digest coverage: receipt ids only, not output hashes, statuses or the Merkle root"
+  ],
+  "trace_digest": "sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474"
+}

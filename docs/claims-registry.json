@@ -6,7 +6,8 @@
     "docs/conformance-report.json",
     "docs/reputation-registry.json",
     "docs/risk-findings.json",
-    "docs/adoption-milestones.json"
+    "docs/adoption-milestones.json",
+    "docs/STELLAR-OWNER-SETTLEMENT-2026-11-26.json"
   ],
   "statuses": [
     "VERIFIED",
@@ -17,19 +18,19 @@
     "NOT_PERFORMED"
   ],
   "counts": {
-    "total": 31,
+    "total": 35,
     "byStatus": {
-      "VERIFIED": 19,
+      "VERIFIED": 21,
       "UNKNOWN": 6,
       "HYPOTHESIS": 0,
-      "RESEARCH": 1,
+      "RESEARCH": 3,
       "GATED": 3,
       "NOT_PERFORMED": 2
     },
-    "verified": 19,
+    "verified": 21,
     "unknown": 6,
     "hypothesis": 0,
-    "research": 1,
+    "research": 3,
     "gated": 3,
     "notPerformed": 2,
     "external": 11,
@@ -53,7 +54,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-BOUNDARY-CLEAN",
@@ -73,7 +74,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-DOCS-NODE-EXECUTED",
@@ -90,13 +91,13 @@
       "derived": {
         "docsNode": {
           "executed": 140,
-          "skipListed": 89,
-          "docsCovered": 33
+          "skipListed": 91,
+          "docsCovered": 34
         }
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-L1-CHAIN-CONFIRMED",
@@ -115,7 +116,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-L3-PROOFS",
@@ -133,7 +134,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-L4-RESEARCH",
@@ -152,7 +153,88 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
+    },
+    {
+      "id": "CL-CG-ZK-1-SPEC",
+      "area": "verification",
+      "claim": "CG-ZK/1 specifies a proof-system-agnostic, cross-chain privacy protocol with three first-class proof families (execution verification, spending limits, agent authorization) and three privacy modes; the specification is complete and no proof backend exists.",
+      "status": "RESEARCH",
+      "verificationLevel": "L4",
+      "evidence": [
+        "spec/CG-ZK-1.md",
+        "spec/zk-proof-envelope-v0.1.md",
+        "spec/zk-public-private-inputs-v0.1.md",
+        "spec/zk-threat-model-v0.1.md"
+      ],
+      "recheck": "npm run zk:envelope",
+      "external": false,
+      "derived": {
+        "protocol": "CG-ZK/1",
+        "proofFamilies": [
+          "PRIVATE_EXECUTION_VERIFICATION",
+          "PRIVATE_SPENDING_LIMITS",
+          "PRIVATE_AGENT_AUTHORIZATION"
+        ],
+        "privacyModes": [
+          "SELECTIVE_PRIVACY",
+          "FULL_PRIVATE_EXECUTION",
+          "ADAPTIVE_PRIVACY"
+        ],
+        "domainFields": 6,
+        "status": "RESEARCH"
+      },
+      "deriveError": null,
+      "downgraded": null,
+      "asOf": "2026-12-02T19:40:57Z"
+    },
+    {
+      "id": "CL-ZK-ENVELOPE-BINDING",
+      "area": "verification",
+      "claim": "The CG-ZK/1 envelope binds a claim to one receipt commitment, policy hash, chain domain, protocol version and circuit version, and refuses a proof that is unbound, replayed across a domain, policy-drifted or version-drifted.",
+      "status": "VERIFIED",
+      "verificationLevel": "L1",
+      "evidence": [
+        "packages/zk-privacy/index.mjs",
+        "packages/zk-privacy/proof-systems.mjs",
+        "test/zk/zk-privacy.test.mjs",
+        "test/zk/leakage.test.mjs"
+      ],
+      "recheck": "npm run zk:envelope",
+      "external": false,
+      "derived": {
+        "rule": "verifyEnvelope(envelope, expectation)",
+        "note": "binding only: no proof is evaluated",
+        "zkClaim": "NONE",
+        "proofBackend": "NOT_BUILT"
+      },
+      "deriveError": null,
+      "downgraded": null,
+      "asOf": "2026-12-02T19:40:57Z"
+    },
+    {
+      "id": "CL-ZK-NO-BACKEND",
+      "area": "verification",
+      "claim": "CG-ZK/1 has no ZK circuit, prover or verifier and no measured benchmark, so no zero-knowledge capability is claimed and L4 remains unclaimable.",
+      "status": "RESEARCH",
+      "verificationLevel": "L4",
+      "evidence": [
+        "research/zk/circuit-benchmark-plan.md",
+        "research/zk/proof-system-comparison.md",
+        "scripts/ladder/verification-levels.mjs"
+      ],
+      "recheck": "npm run zk:envelope",
+      "external": false,
+      "derived": {
+        "circuit": false,
+        "prover": false,
+        "verifier": false,
+        "measurements": null,
+        "l4Claimable": false
+      },
+      "deriveError": null,
+      "downgraded": null,
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-LIVE-CHAIN-AUTHORITY",
@@ -166,7 +248,7 @@
       "derived": null,
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-ADAPTERS-DRY-RUN",
@@ -187,7 +269,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-WEBHOOK-RECEIVER",
@@ -211,7 +293,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-WEBHOOK-DELIVERIES",
@@ -225,7 +307,7 @@
       "derived": null,
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-X402-GATE",
@@ -245,7 +327,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-X402-LIVE-PAYMENT",
@@ -264,7 +346,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-REPLAY-LAB",
@@ -288,7 +370,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-SANDBOX-OFFLINE",
@@ -309,7 +391,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-STELLAR-PRESIGN-RECEIPT",
@@ -345,7 +427,36 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
+    },
+    {
+      "id": "CL-STELLAR-OWNER-SETTLEMENT",
+      "area": "integration",
+      "claim": "A recorded owner-delegated Testnet signing and settlement proof exists: the saved artifact re-derives the Ed25519 signature, exact-byte CG-SG/1 binding, closed-ledger re-read and exact native balance deltas offline. It is not owner-held-key use, Mainnet settlement, legal finality, KYC/AML clearance or production readiness.",
+      "status": "VERIFIED",
+      "verificationLevel": "L1",
+      "evidence": [
+        "docs/OWNER-DECISION-2026-11-26-TESTNET-SETTLEMENT-SIGNING.md",
+        "scripts/stellar-owner-settlement.mjs",
+        "docs/STELLAR-OWNER-SETTLEMENT-2026-11-26.json",
+        "test/integrations/stellar-owner-settlement.test.mjs"
+      ],
+      "recheck": "node scripts/stellar-owner-settlement.mjs --verify docs/STELLAR-OWNER-SETTLEMENT-2026-11-26.json",
+      "external": false,
+      "derived": {
+        "status": "SETTLEMENT_RECORDED",
+        "network": "testnet",
+        "hash": "c84d57b76b5de93444f41c72a29aca07525f3d3c84196fce03c2df01544c0309",
+        "ledger": 5936704,
+        "ledgerClosed": true,
+        "ownerHeldKey": false,
+        "mainnet": false,
+        "signatureVerified": true,
+        "gateVerdict": "VERIFIED"
+      },
+      "deriveError": null,
+      "downgraded": null,
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-ATTACK-LAB",
@@ -366,7 +477,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-CONFORMANCE-EMPTY",
@@ -386,7 +497,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-BADGE-NOT-ISSUED",
@@ -405,7 +516,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-BADGE-VERIFIABLE",
@@ -453,7 +564,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-PRICES-LOCKED",
@@ -474,7 +585,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-REVENUE-ZERO",
@@ -493,7 +604,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-NAMED-INTEGRATOR",
@@ -511,7 +622,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-REPUTATION-UNPROVEN",
@@ -531,7 +642,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-RISK-FINDINGS",
@@ -551,7 +662,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-OWNER-SIGNOFF",
@@ -570,7 +681,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-INDEPENDENT-REVIEW",
@@ -584,7 +695,7 @@
       "derived": null,
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-BUILD-ADOPTION-INDEPENDENT",
@@ -606,7 +717,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-ADOPTION-EXTERNAL-VERIFIERS",
@@ -622,7 +733,7 @@
       "derived": {},
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-RELEASE-TRIGGER",
@@ -642,7 +753,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-CG-TAS-1",
@@ -662,7 +773,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     },
     {
       "id": "CL-PROV-CAMPAIGNS-1",
@@ -682,7 +793,7 @@
       },
       "deriveError": null,
       "downgraded": null,
-      "asOf": "2026-11-22T15:33:59Z"
+      "asOf": "2026-12-02T19:40:57Z"
     }
   ],
   "rules": [
@@ -693,7 +804,7 @@
   ],
   "audit": {
     "ok": true,
-    "total": 31,
+    "total": 35,
     "violations": [],
     "downgraded": 0
   }

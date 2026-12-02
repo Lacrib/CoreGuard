@@ -1,7 +1,7 @@
 # MCP Registry — Submission Record (post-publish truth sync)
 
 **Status:** listing published/active on **2026-11-18** (owner-authorized). This document retains the submission-pack context below and records the executed listing.  
-**Server implementation:** `packages/agent-commerce/mcp.mjs` (stdio, newline-delimited JSON-RPC 2.0). **Evidence context:** CI-pinned tests and demos on `main` (1841/1841, 1312 files/0 violations context; see `docs/state-snapshot.json`).
+**Server implementation:** `packages/agent-commerce/mcp.mjs` (stdio, newline-delimited JSON-RPC 2.0). **Evidence context:** CI-pinned tests and demos on `main` (2168/2168, 1665 files/0 violations context; see `docs/state-snapshot.json`).
 
 ## 0) Listing outcome (recorded)
 
@@ -51,6 +51,8 @@ node packages/agent-commerce/mcp.mjs
 ## 4a) Credential handling for registry auth (required)
 
 **Rule.** Authenticate to the registry with the **GitHub device flow** (`mcp-publisher login github`) or, in CI, with **GitHub OIDC**. If a token is genuinely unavoidable, use a **fine-grained PAT** scoped to this single task — profile read only, no repository or organization permissions, shortest practical expiry — and treat it as disposable.
+
+**Release workflow automation (exact secret name).** `.github/workflows/release.yml` now publishes the MCP registry entry after a successful npm publish. It verifies the `mcp-publisher` Sigstore bundle before publishing. **Exact secret name required for MCP registry publishing:** **`MCP_REGISTRY_GITHUB_TOKEN`** only when GitHub OIDC cannot publish the server namespace in `packages/agent-commerce/server.json`; otherwise **none** (GitHub OIDC, `permissions: id-token: write`). The only always-required repository/environment secret in that workflow is **`NPM_TOKEN`** (npm publish). Keep `MCP_REGISTRY_GITHUB_TOKEN` separate from `NPM_TOKEN`, least-privilege, and use it only for the MCP registry namespace that needs it.
 
 **Why this note exists.** The 0.1.3 republication on 2026-11-22 exchanged a **classic** personal access token through `POST /v0/auth/github-at`. That token carried broad scopes, including `admin:org`, `delete_repo`, `repo` and `workflow`. It was transmitted only over HTTPS to `registry.modelcontextprotocol.io` and was never written into the repository, a log file, or this document — but a credential with that blast radius should not authorize a directory write. A classic token is also the wrong shape for the registry: it cannot be limited to "publish this one server".
 
