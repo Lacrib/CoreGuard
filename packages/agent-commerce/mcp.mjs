@@ -7,7 +7,7 @@
  * (one JSON object per line, both directions) — the same shape MCP clients
  * speak for stdio servers.
  *
- * Tools (all offline/self-hosted, deterministic, zero network keys): 10 core consent/verification tools + 10 Wave 1 Machine Economy tools + 6 Wave 2 CGCP/1 mapping tools (intent/receipt/limits/revoke/audit) = 26 total. Optional trust roots enable Ed25519 signature verification for telemetry/delegation; no custody, no broadcast, no network calls; external settlement/physical truth/device identity beyond supplied key material NOT proven.
+ * Tools (all offline/self-hosted, deterministic, zero network keys): 10 core consent/verification tools + 10 Wave 1 Machine Economy tools + 6 Wave 2 CGCP/1 mapping tools (intent/receipt/limits/revoke/audit) + 20 Wave 3 tools (policy reasoning, MCP supply-chain audit, evidence, operations, interop) + 24 Wave 4 tools (cross-border/bank/chain/machine/loan evidence) + 24 Wave 5 tools (authority, KYC/AML, reconciliation, chain evidence, machine economy, evidence packs) + 5 CG-SG/1 Stellar agent-gate tools (preflight, exact XDR binding, submission evidence, evidence pack, adversarial vectors) + 20 CG-W6/1 Stellar smart-account and session-key tools = 119 total. Optional trust roots enable Ed25519 signature verification for telemetry/delegation; no custody, no broadcast, no network calls; external settlement/physical truth/device identity beyond supplied key material NOT proven.
  *
  * BOUNDARIES (standing): synthetic demo data is the caller's; nothing here
  * contacts any platform or payment network (no contact/integration/endorsement
@@ -46,6 +46,9 @@ import {
   parseX402Challenge,
   authorizeX402Payment,
   verifyX402Settlement,
+  settlementEvidenceFromFacilitator,
+  verifyEvmSettlementReceipt,
+  assessLogScanCoverage,
   reconcilePayment,
   meterAgentUsage,
   registerMachine,
@@ -57,6 +60,11 @@ import {
   MACHINE_ECONOMY_BOUNDARY,
 } from "./machine-economy.mjs";
 import { createIntent, issueReceipt, verifyReceipt as verifyCgcpReceipt, checkLimits, revokeConsent, auditTransaction, CGCP_MCP_BOUNDARY } from "./cgcp-mcp-tools.mjs";
+import { WAVE3_TOOLS, WAVE3_HANDLERS, WAVE3_VALIDATORS, WAVE3_BOUNDARY } from "./wave3.mjs";
+import { WAVE4_TOOLS, WAVE4_HANDLERS, WAVE4_VALIDATORS, WAVE4_BOUNDARY } from "./wave4.mjs";
+import { WAVE5_TOOLS, WAVE5_HANDLERS, WAVE5_VALIDATORS, WAVE5_BOUNDARY } from "./wave5.mjs";
+import { WAVE6_TOOLS, WAVE6_HANDLERS, WAVE6_VALIDATORS, WAVE6_BOUNDARY } from "./wave6.mjs";
+import { STELLAR_GATE_TOOLS, STELLAR_GATE_HANDLERS, STELLAR_GATE_VALIDATORS, STELLAR_GATE_BOUNDARY } from "./stellar-gate.mjs";
 
 const PROTOCOL_VERSION = "2025-06-18";
 
@@ -104,6 +112,107 @@ const TOOL_NAMES = Object.freeze([
   "coreguard_check_limits",
   "coreguard_revoke_consent",
   "coreguard_audit_transaction",
+  // Wave 3 (CG-W3/1) — deterministic policy reasoning, MCP supply-chain audit,
+  // evidence, operations and interop. Same transport, same error contract.
+  "coreguard_compile_policy",
+  "coreguard_explain_decision",
+  "coreguard_simulate_spend",
+  "coreguard_diff_policies",
+  "coreguard_generate_boundary_cases",
+  "coreguard_audit_server_manifest",
+  "coreguard_scan_tool_descriptions",
+  "coreguard_check_lookalike",
+  "coreguard_diff_tool_surface",
+  "coreguard_verify_evidence_bundle",
+  "coreguard_redact_receipt",
+  "coreguard_attest_batch",
+  "coreguard_verify_batch_proof",
+  "coreguard_freeze_agent",
+  "coreguard_budget_runway",
+  "coreguard_detect_spend_anomaly",
+  "coreguard_incident_timeline",
+  "coreguard_translate_receipt",
+  "coreguard_emit_test_vectors",
+  "coreguard_describe_surface",
+  // Wave 4 (CG-W4/1) — cross-border/bank/chain/machine/loan evidence tools. Offline, caller-supplied evidence only.
+  "coreguard_parse_iso20022_payment",
+  "coreguard_verify_cross_border_instruction",
+  "coreguard_assess_fx_quote_risk",
+  "coreguard_verify_swift_remittance_evidence",
+  "coreguard_verify_bank_transfer_evidence",
+  "coreguard_assess_sanctions_screening_evidence",
+  "coreguard_verify_invoice_match",
+  "coreguard_generate_payment_compliance_packet",
+  "coreguard_verify_stellar_settlement_evidence",
+  "coreguard_verify_evm_settlement_evidence",
+  "coreguard_verify_coredao_settlement_evidence",
+  "coreguard_verify_pi_payment_evidence",
+  "coreguard_assess_bridge_risk",
+  "coreguard_assess_defi_position_risk",
+  "coreguard_verify_web3_signature_evidence",
+  "coreguard_verify_stablecoin_reserve_evidence",
+  "coreguard_create_robot_mission_receipt",
+  "coreguard_verify_robot_mission_evidence",
+  "coreguard_assess_machine_sla",
+  "coreguard_assess_loan_application",
+  "coreguard_verify_collateral_packet",
+  "coreguard_assess_credit_line_utilization",
+  "coreguard_verify_escrow_milestone",
+  "coreguard_create_incident_war_room",
+  // Wave 5 (CG-W5/1) — authority, KYC/AML, reconciliation, chain evidence and machine economy. Offline, caller-supplied evidence only.
+  "coreguard_canonicalize_payment_instruction",
+  "coreguard_verify_payment_authorization_chain",
+  "coreguard_verify_kyc_evidence",
+  "coreguard_verify_ubo_evidence",
+  "coreguard_verify_travel_rule_packet",
+  "coreguard_verify_aml_alert_disposition",
+  "coreguard_verify_sanctions_list_version",
+  "coreguard_verify_fx_rate_lock",
+  "coreguard_reconcile_multi_ledger",
+  "coreguard_verify_camt054_notification",
+  "coreguard_verify_mt103_fields",
+  "coreguard_verify_beneficiary_change",
+  "coreguard_verify_stellar_path_payment",
+  "coreguard_verify_evm_permit_evidence",
+  "coreguard_verify_coredao_delegation_evidence",
+  "coreguard_verify_pi_attestation_chain",
+  "coreguard_verify_erc4337_userop_evidence",
+  "coreguard_verify_token_approval_revocation",
+  "coreguard_create_machine_budget_lease",
+  "coreguard_verify_machine_budget_consumption",
+  "coreguard_verify_robot_handoff_chain",
+  "coreguard_verify_agent_authority_intersection",
+  "coreguard_create_inference_receipt",
+  "coreguard_export_evidence_pack",
+  // Stellar Agent Gate (CG-SG/1) — binds an approved agent action to exact XDR
+  // bytes and verifies caller-supplied submission evidence. Offline, no RPC.
+  "coreguard_preflight_stellar_agent_payment",
+  "coreguard_bind_stellar_authorization",
+  "coreguard_verify_stellar_submission_evidence",
+  "coreguard_export_stellar_evidence_pack",
+  "coreguard_stellar_adversarial_vectors",
+  // Wave 6 (CG-W6/1) — Stellar smart accounts and session keys. Offline,
+  // caller-supplied evidence only; nothing is signed, submitted or broadcast.
+  "coreguard_compile_stellar_session_policy",
+  "coreguard_evaluate_stellar_session_key",
+  "coreguard_verify_stellar_session_key_scope",
+  "coreguard_verify_stellar_smart_account_signers",
+  "coreguard_verify_stellar_multisig_thresholds",
+  "coreguard_verify_stellar_time_bounds",
+  "coreguard_verify_stellar_memo_binding",
+  "coreguard_verify_stellar_asset_allowlist",
+  "coreguard_verify_stellar_trustline_policy",
+  "coreguard_verify_stellar_soroban_auth_entry",
+  "coreguard_verify_stellar_sac_allowance",
+  "coreguard_assess_stellar_fee_bump",
+  "coreguard_verify_stellar_claimable_balance",
+  "coreguard_verify_stellar_sponsored_reserve",
+  "coreguard_verify_stellar_sequence_guard",
+  "coreguard_verify_stellar_operation_set",
+  "coreguard_verify_stellar_dex_path",
+  "coreguard_verify_stellar_sep10_challenge",
+  "coreguard_verify_stellar_sep24_anchor_evidence",
+  "coreguard_issue_stellar_session_receipt",
 ]);
 
 /**
@@ -157,6 +266,11 @@ function requireString(args, key) {
 
 /** Per-tool input validation. Returns null when the arguments are usable. */
 const VALIDATORS = Object.freeze({
+  ...WAVE3_VALIDATORS,
+  ...WAVE4_VALIDATORS,
+  ...WAVE5_VALIDATORS,
+  ...WAVE6_VALIDATORS,
+  ...STELLAR_GATE_VALIDATORS,
   coreguard_authorize(args) {
     const missing = requireObjects(args, ["intent", "policy", "declaredTrace"]);
     if (missing) return missing;
@@ -578,9 +692,21 @@ const TOOLS = Object.freeze([
   },
   {
     name: "coreguard_verify_x402_settlement",
-    description: "Verify caller-supplied x402 settlement evidence against a challenge. No network confirmation performed; evidence-only, fail-closed.",
-    inputSchema: { type: "object", properties: { challenge: { type: "object" }, settlement: { type: "object", description: "caller-supplied settlement evidence (network, asset, amount, payTo, txRef, status)" }, ...CALLER_CONTEXT_PROPERTY }, required: ["challenge", "settlement"] },
-    outputSchema: { type: "object", description: "x402 settlement verification from caller-supplied evidence; no network confirmation.", properties: { verdict: { type: "string" }, issues: { type: "array" }, boundary: { type: "string" }, callerContext: { type: "object" } }, additionalProperties: true },
+    description: "Verify caller-supplied x402 settlement evidence against a challenge. Optional receipt/logs are checked on the chain side: token contract, Transfer logs, payTo, amount and caller-supplied chainId. No RPC or network confirmation is performed; evidence-only, fail-closed.",
+    inputSchema: { type: "object", properties: {
+      challenge: { type: "object" },
+      settlement: { type: "object", description: "caller-supplied settlement evidence (network, asset, amount, payTo, txRef, status)" },
+      receipt: { type: "object", description: "optional EVM transaction receipt (status, transactionHash, logs) for the chain-side check" },
+      chainId: { type: ["integer", "string"], description: "chain id from the challenge; required when receipt is supplied and never inferred from the facilitator payload" },
+      tokenAddress: { type: "string", description: "token contract address from the challenge; token identity is never the symbol" },
+      network: { type: "string", description: "optional network selector when the challenge carries several accepts" },
+      facilitatorPayload: { type: "object", description: "optional raw facilitator response, mapped to evidence as a claim only (never verified by its success flag)" },
+      finality: { type: "object", description: "optional {blockNumber, headBlockNumber, minConfirmations}; reorg safety is only assessed when supplied" },
+      logScanControl: { type: "object", description: "optional control-query result {blocks, matches}; an empty log scan without a non-empty control is FALSE_CLEAN" },
+      logScanProvider: { type: "string" },
+      ...CALLER_CONTEXT_PROPERTY },
+      required: ["challenge", "settlement"] },
+    outputSchema: { type: "object", description: "x402 settlement verification from caller-supplied evidence, with optional chain-side receipt and log-scan checks; no network confirmation.", properties: { verdict: { type: "string" }, issues: { type: "array" }, checks: { type: "object" }, boundary: { type: "string" }, callerContext: { type: "object" } }, additionalProperties: true },
   },
   {
     name: "coreguard_reconcile_payment",
@@ -660,12 +786,58 @@ const TOOLS = Object.freeze([
     inputSchema: { type: "object", properties: { storePath: { type: "string" }, txRef: { type: "string" }, approvalId: { type: "string" }, agentId: { type: "string" }, limit: { type: "integer", minimum: 1 }, ...CALLER_CONTEXT_PROPERTY }, required: ["storePath"] },
     outputSchema: { type: "object", description: "CGCP/1 audit report with chain status and optional filters.", properties: { type: { type: "string" }, spec: { type: "string" }, report: { type: "object" }, mapping: { type: "string" }, boundary: { type: "string" }, callerContext: { type: "object" } }, additionalProperties: true },
   },
+  ...WAVE3_TOOLS,
+  ...WAVE4_TOOLS,
+  ...WAVE5_TOOLS,
+  ...WAVE6_TOOLS,
+  ...STELLAR_GATE_TOOLS,
 ]);
 
 function withCallerContext(value, args) {
   if (!args?.callerContext || !isPlainObject(args.callerContext)) return value;
   if (value && typeof value === "object" && !Array.isArray(value)) return { ...value, callerContext: args.callerContext };
   return { value, callerContext: args.callerContext };
+}
+
+/**
+ * verifyX402SettlementWithChain — the MCP tool's composition: the evidence
+ * check stays the verdict, and the optional chain side (receipt Transfer logs,
+ * token contract, caller-supplied chainId, log-scan control) can only add named
+ * issues. A facilitator payload is echoed as a claim and never verifies.
+ */
+function verifyX402SettlementWithChain(args) {
+  const base = verifyX402Settlement(args);
+  const issues = [...base.issues];
+  const checks = {};
+  if (isPlainObject(args.facilitatorPayload)) {
+    checks.facilitatorClaim = settlementEvidenceFromFacilitator({ payload: args.facilitatorPayload });
+  }
+  if (isPlainObject(args.receipt)) {
+    checks.receipt = verifyEvmSettlementReceipt({
+      challenge: args.challenge,
+      receipt: args.receipt,
+      chainId: args.chainId,
+      tokenAddress: args.tokenAddress,
+      network: args.network ?? (isPlainObject(args.settlement) ? args.settlement.network : undefined),
+      finality: isPlainObject(args.finality) ? args.finality : undefined,
+      accept: isPlainObject(args.accept) ? args.accept : undefined,
+    });
+    if (checks.receipt.verdict !== "VERIFIED") issues.push(...checks.receipt.issues);
+  }
+  if (isPlainObject(args.logScanControl)) {
+    checks.logScan = assessLogScanCoverage({ provider: args.logScanProvider, controlQuery: args.logScanControl });
+    if (checks.logScan.verdict === "FALSE_CLEAN") issues.push("LOG_SCAN_FALSE_CLEAN");
+  }
+  const unique = [...new Set(issues)];
+  return {
+    ...base,
+    verdict: unique.length === 0 ? "VERIFIED" : "UNVERIFIED",
+    issues: unique,
+    checks,
+    boundary:
+      base.boundary +
+      " Chain checks read caller-supplied receipt/logs only; no RPC is performed, and a VERIFIED receipt does not prove the chain was consulted.",
+  };
 }
 
 async function callTool(name, args, { consumedSet } = {}) {
@@ -733,7 +905,7 @@ async function callTool(name, args, { consumedSet } = {}) {
     }
     if (name === "coreguard_parse_x402_challenge") return success(withCallerContext(parseX402Challenge(a), a));
     if (name === "coreguard_authorize_x402_payment") return success(withCallerContext(authorizeX402Payment(a), a));
-    if (name === "coreguard_verify_x402_settlement") return success(withCallerContext(verifyX402Settlement(a), a));
+    if (name === "coreguard_verify_x402_settlement") return success(withCallerContext(verifyX402SettlementWithChain(a), a));
     if (name === "coreguard_reconcile_payment") return success(withCallerContext(reconcilePayment(a), a));
     if (name === "coreguard_meter_agent_usage") return success(withCallerContext(meterAgentUsage(a), a));
     if (name === "coreguard_register_machine") return success(withCallerContext(registerMachine(a), a));
@@ -747,6 +919,26 @@ async function callTool(name, args, { consumedSet } = {}) {
     if (name === "coreguard_check_limits") return success(withCallerContext(checkLimits(a), a));
     if (name === "coreguard_revoke_consent") return success(withCallerContext(revokeConsent(a), a));
     if (name === "coreguard_audit_transaction") return success(withCallerContext(auditTransaction(a), a));
+    if (WAVE3_HANDLERS[name]) {
+      const ctx = { toolNames: TOOL_NAMES, version: PACKAGE.version, serverName: SERVER_INFO.name, protocolVersion: PROTOCOL_VERSION };
+      return success(withCallerContext(WAVE3_HANDLERS[name](a, ctx), a));
+    }
+    if (WAVE4_HANDLERS[name]) {
+      const ctx = { toolNames: TOOL_NAMES, version: PACKAGE.version, serverName: SERVER_INFO.name, protocolVersion: PROTOCOL_VERSION };
+      return success(withCallerContext(WAVE4_HANDLERS[name](a, ctx), a));
+    }
+    if (WAVE5_HANDLERS[name]) {
+      const ctx = { toolNames: TOOL_NAMES, version: PACKAGE.version, serverName: SERVER_INFO.name, protocolVersion: PROTOCOL_VERSION };
+      return success(withCallerContext(WAVE5_HANDLERS[name](a, ctx), a));
+    }
+    if (WAVE6_HANDLERS[name]) {
+      const ctx = { toolNames: TOOL_NAMES, version: PACKAGE.version, serverName: SERVER_INFO.name, protocolVersion: PROTOCOL_VERSION };
+      return success(withCallerContext(WAVE6_HANDLERS[name](a, ctx), a));
+    }
+    if (STELLAR_GATE_HANDLERS[name]) {
+      const ctx = { toolNames: TOOL_NAMES, version: PACKAGE.version, serverName: SERVER_INFO.name, protocolVersion: PROTOCOL_VERSION };
+      return success(withCallerContext(STELLAR_GATE_HANDLERS[name](a, ctx), a));
+    }
     return failure(ERROR_CODES.UNKNOWN_TOOL, `unknown tool: ${String(name)}`);
   } catch (err) {
     return failure(ERROR_CODES.TOOL_ERROR, err?.message ?? String(err));
@@ -811,7 +1003,17 @@ export function createMcpHandler({ write } = {}) {
 
 export function selfCheck() {
   return [
-    ["tools exposed", TOOL_NAMES.length === 26 && TOOL_NAMES[0] === "coreguard_authorize" && TOOL_NAMES[9] === "coreguard_consumption_status" && TOOL_NAMES[19] === "coreguard_verify_delegation_chain" && TOOL_NAMES[25] === "coreguard_audit_transaction"],
+    ["tools exposed", TOOL_NAMES.length === 119 && TOOL_NAMES[0] === "coreguard_authorize" && TOOL_NAMES[9] === "coreguard_consumption_status" && TOOL_NAMES[19] === "coreguard_verify_delegation_chain" && TOOL_NAMES[25] === "coreguard_audit_transaction" && TOOL_NAMES[45] === "coreguard_describe_surface" && TOOL_NAMES[69] === "coreguard_create_incident_war_room" && TOOL_NAMES[93] === "coreguard_export_evidence_pack" && TOOL_NAMES[98] === "coreguard_stellar_adversarial_vectors" && TOOL_NAMES[118] === "coreguard_issue_stellar_session_receipt"],
+    ["wave 3 declares schemas for every tool", WAVE3_TOOLS.length === 20 && WAVE3_TOOLS.every((t) => t.name.startsWith("coreguard_") && t.inputSchema?.required?.length > 0 && t.outputSchema?.type === "object" && WAVE3_HANDLERS[t.name])],
+    ["wave 4 declares schemas for every tool", WAVE4_TOOLS.length === 24 && WAVE4_TOOLS.every((t) => t.name.startsWith("coreguard_") && t.inputSchema && t.outputSchema?.type === "object" && WAVE4_HANDLERS[t.name])],
+    ["wave 4 boundary travels", WAVE4_BOUNDARY.includes("VERIFIED ≠ SAFE")],
+    ["wave 5 declares schemas for every tool", WAVE5_TOOLS.length === 24 && WAVE5_TOOLS.every((t) => t.name.startsWith("coreguard_") && t.inputSchema?.required?.length > 0 && t.outputSchema?.type === "object" && WAVE5_HANDLERS[t.name])],
+    ["wave 5 boundary travels", WAVE5_BOUNDARY.includes("VERIFIED ≠ SAFE") && WAVE5_BOUNDARY.includes("no settlement finality")],
+    ["wave 6 declares schemas for every tool", WAVE6_TOOLS.length === 20 && WAVE6_TOOLS.every((t) => t.name.startsWith("coreguard_") && t.inputSchema?.required?.length > 0 && t.outputSchema?.type === "object" && WAVE6_HANDLERS[t.name])],
+    ["wave 6 boundary travels", WAVE6_BOUNDARY.includes("VERIFIED ≠ SAFE") && WAVE6_BOUNDARY.includes("never signs, submits or broadcasts")],
+    ["stellar gate declares schemas for every tool", STELLAR_GATE_TOOLS.length === 5 && STELLAR_GATE_TOOLS.every((t) => t.name.startsWith("coreguard_") && t.inputSchema?.required?.length > 0 && t.outputSchema?.type === "object" && STELLAR_GATE_HANDLERS[t.name])],
+    ["stellar gate boundary travels", STELLAR_GATE_BOUNDARY.includes("VERIFIED ≠ SAFE") && STELLAR_GATE_BOUNDARY.includes("no Stellar RPC") && STELLAR_GATE_BOUNDARY.includes("never signs or submits")],
+    ["wave 3 boundary travels", WAVE3_BOUNDARY.includes("VERIFIED ≠ SAFE")],
     ["protocol version pinned", PROTOCOL_VERSION === "2025-06-18"],
     ["spec surfaced", CONSENT_SPEC === "CGCR/1" && AGENT_COMMERCE_VERSION === "AC-SDK/1"],
     ["boundary travels", SERVER_BOUNDARY.includes("VERIFIED ≠ SAFE") && SERVER_BOUNDARY.includes("NOT_BUILT")],
@@ -824,7 +1026,7 @@ export function selfCheck() {
   ];
 }
 
-export { SERVER_INFO, PROTOCOL_VERSION, TOOLS };
+export { SERVER_INFO, PROTOCOL_VERSION, TOOLS, TOOL_NAMES };
 
 export async function main() {
   const handle = createMcpHandler();
