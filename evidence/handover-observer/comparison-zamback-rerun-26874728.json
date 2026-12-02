@@ -1,0 +1,63 @@
+{
+  "spec": "CG-HANDOVER-TRACE-COMPARE/1",
+  "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+  "left": {
+    "origin": "evidence/handover-observer/trace-zamback-e2ef637d.json",
+    "trace_digest": "sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474",
+    "decision_before": "proceed",
+    "decision_after": "hold",
+    "mover": {
+      "kind": "step",
+      "index": 18,
+      "receipt_id": "d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+      "outcome": "not_checked",
+      "status": "refused",
+      "tool": "handover",
+      "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused"
+    }
+  },
+  "right": {
+    "origin": "https://gist.github.com/zambodotdev/a4649b30c9aad8d74b030891907a082f",
+    "trace_sha256": "sha256:e033e856c0e8492695808bc948c59aafe8be34ab26b415d621408a9b338f2720",
+    "trace_digest": "sha256:d35b01f52c3af0196343390af291a47c4e3ebb836f4e5d03faee49be7505cdaf",
+    "decision_before": "proceed",
+    "decision_after": "proceed",
+    "mover": null
+  },
+  "rows": [
+    {
+      "field": "handover_id",
+      "left": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+      "right": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+      "status": "MATCH"
+    },
+    {
+      "field": "decision_before",
+      "left": "proceed",
+      "right": "proceed",
+      "status": "MATCH"
+    },
+    {
+      "field": "decision_after",
+      "left": "hold",
+      "right": "proceed",
+      "status": "DIFF"
+    },
+    {
+      "field": "reason",
+      "left": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused",
+      "right": null,
+      "status": "ONE_SIDED"
+    },
+    {
+      "field": "mover",
+      "left": "step:18:d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+      "right": null,
+      "status": "ONE_SIDED"
+    }
+  ],
+  "verdict": "DIVERGENT",
+  "basis": "mover provenance only; reason wording never decides the label",
+  "note": "verdict_digest is not compared: it binds a verdict to its read time and observer; recompute each digest from its report instead.",
+  "boundary": "comparison of two published traces; the right-hand trace is quoted with its source URL and byte digest, not adopted or endorsed, and no partnership, funding or external adoption is claimed"
+}

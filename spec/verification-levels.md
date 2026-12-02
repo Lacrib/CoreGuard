@@ -17,7 +17,7 @@ Defines the verification levels a CoreGuard Execution Receipt can claim. Levels 
 | L1 | Chain Receipt | Execution block + transaction receipt committed; on-chain availability (non-RPC) | ✓ |
 | L2 | Deterministic Replay | Trace replayed deterministically from archive state; expected vs actual compared | ✓ |
 | L3 | Merkle Evidence | Sub-call-level evidence tree with partial disclosure | post-v0.1 |
-| L4 | Zero-Knowledge | ZK proof of conformance (no re-execution needed) | post-v0.1 |
+| L4 | Zero-Knowledge | ZK proof of conformance (no re-execution needed) — protocol spec: [CG-ZK/1](CG-ZK-1.md). Envelope + binding implemented; **no circuit, no prover, no verifier**; remains not claimable | post-v0.1 |
 
 ## 3. MVP Scope (v0.1)
 

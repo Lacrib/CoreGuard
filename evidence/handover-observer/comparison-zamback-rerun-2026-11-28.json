@@ -1,0 +1,62 @@
+{
+  "spec": "CG-HANDOVER-TRACE-COMPARE/1",
+  "handover_id": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+  "left": {
+    "origin": "evidence/handover-observer/trace-zamback-e2ef637d.json",
+    "trace_digest": "sha256:5a5d28255c1fb34b68d19a0970e8821c604e5ed0861a15b5b0ffc93380f93474",
+    "decision_before": "proceed",
+    "decision_after": "hold",
+    "mover": {
+      "kind": "step",
+      "index": 18,
+      "receipt_id": "d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+      "outcome": "not_checked",
+      "status": "refused",
+      "tool": "handover",
+      "reason": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused"
+    }
+  },
+  "right": {
+    "origin": "https://gist.github.com/zambodotdev/f87bb9a2732f9abf6d2f9b59ddfdc1e3",
+    "trace_sha256": "sha256:6640153f455fbf5d9722d270d949ed85820d5d93ca99116fef0ec5e2de7dc5af",
+    "trace_digest": "sha256:564bf334fbcb14aa51eac792fa29c7f6bc62e4a49e8eb28454f2d213012dc4b9",
+    "decision_before": "proceed",
+    "decision_after": "proceed",
+    "mover": null
+  },
+  "rows": [
+    {
+      "field": "handover_id",
+      "left": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+      "right": "e2ef637d-663e-4020-bdc9-c69fbb1fa4de",
+      "status": "MATCH"
+    },
+    {
+      "field": "decision_before",
+      "left": "proceed",
+      "right": "proceed",
+      "status": "MATCH"
+    },
+    {
+      "field": "decision_after",
+      "left": "hold",
+      "right": "proceed",
+      "status": "DIFF"
+    },
+    {
+      "field": "reason",
+      "left": "step 18 (d36b7021-90eb-4a1f-9ea4-60d5bc45540b) did not complete: refused",
+      "right": null,
+      "status": "ONE_SIDED"
+    },
+    {
+      "field": "mover",
+      "left": "step:18:d36b7021-90eb-4a1f-9ea4-60d5bc45540b",
+      "right": null,
+      "status": "ONE_SIDED"
+    }
+  ],
+  "verdict": "DIVERGENT",
+  "note": "verdict_digest is not compared: it binds a verdict to its read time and observer; recompute each digest from its report instead.",
+  "boundary": "comparison of two published traces; the right-hand trace is quoted with its source URL and byte digest, not adopted or endorsed, and no partnership, funding or external adoption is claimed"
+}
