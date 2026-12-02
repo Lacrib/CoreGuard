@@ -10,6 +10,12 @@ Generated from `initialize` + `tools/list` against `packages/agent-commerce/mcp.
 
 | Tool | Required | Optional | Purpose |
 |---|---|---|---|
+| [`coreguard_assess_bridge_risk`](#coreguard_assess_bridge_risk) | `route`, `policy`, `nowSeconds` | `callerContext` | Assess bridge transfer route risk from caller-supplied route/quote/proof/policy data. No bridge API call. |
+| [`coreguard_assess_credit_line_utilization`](#coreguard_assess_credit_line_utilization) | `line` | `callerContext` | Assess credit line utilization against a max utilization threshold. Deterministic arithmetic only. |
+| [`coreguard_assess_defi_position_risk`](#coreguard_assess_defi_position_risk) | `position`, `policy`, `nowSeconds` | `callerContext` | Assess DeFi position risk from caller-supplied snapshot (health factor, LTV, oracle age). No onchain/protocol call. |
+| [`coreguard_assess_fx_quote_risk`](#coreguard_assess_fx_quote_risk) | `quote`, `policy`, `nowSeconds` | `callerContext` | Assess FX quote evidence for expiry, spread, provider allowlist, and rate presence at a pinned nowSeconds. Offline;… |
+| [`coreguard_assess_loan_application`](#coreguard_assess_loan_application) | `application`, `policy` | `callerContext` | Assess loan application risk from caller-supplied financial fields and policy (DTI, amount, tenor). No credit… |
+| [`coreguard_assess_machine_sla`](#coreguard_assess_machine_sla) | `events` | `policy`, `callerContext` | Assess machine/agent SLA from caller-supplied downtime/events against policy thresholds. Deterministic, offline. |
 | [`coreguard_assess_risk`](#coreguard_assess_risk) | `intent`, `policy`, `trace` | `consumed`, `callerContext` | Classify one executed order against one approved authorization with the deterministic AGR/1 taxonomy. Not a… |
 | [`coreguard_attest_batch`](#coreguard_attest_batch) | `receipts` | `callerContext` | Commit many receipts with one Merkle root: domain-separated SHA-256 leaves, RFC 6962-style tree, per-item inclusion… |
 | [`coreguard_audit_server_manifest`](#coreguard_audit_server_manifest) | `manifest` | `callerContext` | Audit an MCP server manifest (server.json) before installing it: remote transports, unpinned packages, missing… |
@@ -18,12 +24,17 @@ Generated from `initialize` + `tools/list` against `packages/agent-commerce/mcp.
 | [`coreguard_authorize_x402_payment`](#coreguard_authorize_x402_payment) | `challenge`, `policy` | `selectedIndex`, `callerContext` | Evaluate an x402 challenge against a local policy and produce an authorization decision. No custody, no broadcast,… |
 | [`coreguard_budget_runway`](#coreguard_budget_runway) | `asOfSeconds`, `policyLimitMinor`, `spentMinor`, `windowSeconds` | `events`, `callerContext` | Project budget runway from pinned inputs: limit, spend to date, a pinned asOf and a spend window. Straight-line… |
 | [`coreguard_build_attestation`](#coreguard_build_attestation) | `consent`, `executedTrace`, `adapterId`, `nowSeconds` | `callerContext` | Build a CGXA/1 offline execution attestation from a consent record and executed trace. No broadcast; no… |
+| [`coreguard_canonicalize_payment_instruction`](#coreguard_canonicalize_payment_instruction) | `instruction` | `callerContext` | Normalize a caller-supplied payment instruction into a canonical, digest-bound object ready for approval. Offline;… |
 | [`coreguard_check_limits`](#coreguard_check_limits) | `storePath`, `agentId` | `policyId`, `merchant`, `address`, `amountMinor`, `currency`, `approvalId`, `callerContext` | CGCP/1 mapping: evaluate policy/limit decision for an agent request in a file-backed control plane. No funds moved… |
 | [`coreguard_check_lookalike`](#coreguard_check_lookalike) | `candidate`, `reference` | `callerContext` | Check a merchant domain or package name for homoglyph, mixed-script and punycode impersonation of a reference:… |
 | [`coreguard_compile_policy`](#coreguard_compile_policy) | `spec` | `callerContext` | Compile a compact spending spec (limit, merchant/recipient/selector allowlists, currency) into a canonical CGEP/1… |
 | [`coreguard_consumption_status`](#coreguard_consumption_status) | `receiptId` | `action`, `storePath`, `callerContext` | Check/consume/release a receiptId in a consumption ledger. Default is process-local (this MCP process only). If… |
+| [`coreguard_create_incident_war_room`](#coreguard_create_incident_war_room) | `incident` | `events`, `actions`, `nowSeconds`, `callerContext` | Create a deterministic incident war-room packet from incident metadata, events, and actions. Local evidence… |
+| [`coreguard_create_inference_receipt`](#coreguard_create_inference_receipt) | `evidence` | `nowSeconds`, `callerContext` | Create a deterministic receipt binding caller-supplied model, prompt, output and policy digests with cost and… |
 | [`coreguard_create_intent`](#coreguard_create_intent) | `storePath`, `agentId` | `intentId`, `policyId`, `merchant`, `address`, `amountMinor`, `currency`, `requestedBy`, `expiresAt`, `callerContext` | CGCP/1 mapping: create an intent/approval request in a self-hosted file-backed control plane. Not a blockchain… |
+| [`coreguard_create_machine_budget_lease`](#coreguard_create_machine_budget_lease) | `lease` | `policy`, `nowSeconds`, `callerContext` | Create a deterministic, digest-bound budget lease for a machine or robot with scope, time window and amount ceiling.… |
 | [`coreguard_create_machine_task`](#coreguard_create_machine_task) | `taskId`, `machineId`, `terms` | `callerContext` | Create a deterministic machine task record with terms/price/SLA conditions. No payment custody or physical execution… |
+| [`coreguard_create_robot_mission_receipt`](#coreguard_create_robot_mission_receipt) | `mission`, `policy`, `nowSeconds` | `callerContext` | Create a deterministic robot/agent mission receipt binding mission, zone, budget, and time window to a policy… |
 | [`coreguard_decide_outcome`](#coreguard_decide_outcome) | `report` | `receiptId`, `callerContext` | Map a verification report to CG-OUT/1 outcome and authorization decision. ABSENT/NOT_CHECKED never render as BLOCK;… |
 | [`coreguard_describe_surface`](#coreguard_describe_surface) | `format` | `callerContext` | Return this server's capability card (or a one-line badge): version, transport, protocol, tool count, categories and… |
 | [`coreguard_detect_spend_anomaly`](#coreguard_detect_spend_anomaly) | `events` | `sensitivity`, `callerContext` | Flag unusual spend events with a median/MAD robust score (no training data, no clock): returns the baseline, the… |
@@ -36,9 +47,13 @@ Generated from `initialize` + `tools/list` against `packages/agent-commerce/mcp.
 | [`coreguard_incident_timeline`](#coreguard_incident_timeline) | `report` | `storePath`, `callerContext` | Assemble an incident timeline from a control-plane ledger (storePath or an audit report): sequence-ordered events,… |
 | [`coreguard_inspect_identity`](#coreguard_inspect_identity) | `issuer`, `scope`, `subject`, `contentDigest` | `anchor`, `other`, `callerContext` | Inspect CG-ID/1 identity split: recordId (who) vs contentDigest (what), with optional anchor facts and optional… |
 | [`coreguard_issue_receipt`](#coreguard_issue_receipt) | `storePath`, `agentId` | `receiptId`, `policyId`, `approvalId`, `merchant`, `address`, `amountMinor`, `currency`, `status`, `txRef`, `metadata`, `callerContext` | CGCP/1 mapping: record an execution receipt in a self-hosted file-backed control plane. This is a local execution… |
+| [`coreguard_issue_stellar_session_receipt`](#coreguard_issue_stellar_session_receipt) | `evidence` | `nowSeconds`, `callerContext` | Issue a digest-bound Stellar session receipt chaining policy digest, action digest, decision and cumulative spend… |
 | [`coreguard_meter_agent_usage`](#coreguard_meter_agent_usage) | `agentId`, `events` | `currency`, `callerContext` | Deterministically meter agent usage/cost events into an auditable total. No billing custody or external payment. |
+| [`coreguard_parse_iso20022_payment`](#coreguard_parse_iso20022_payment) | `message` | `callerContext` | Parse and validate a caller-supplied ISO 20022-like payment message (pain.001/pacs.008/camt.054 etc.) into… |
 | [`coreguard_parse_x402_challenge`](#coreguard_parse_x402_challenge) | `challenge` | `callerContext` | Parse and normalize an x402 payment challenge (HTTP 402 accepts). Offline deterministic validation only; no network… |
+| [`coreguard_preflight_stellar_agent_payment`](#coreguard_preflight_stellar_agent_payment) | `proposal`, `policy` | `nowSeconds`, `callerContext` | Pre-execution gate for an agent-proposed Stellar action. Checks policy, replay, authority scopes, time bounds and… |
 | [`coreguard_profile_reference`](#coreguard_profile_reference) | `action` | `receiptId`, `reference`, `callerContext` | Create or parse a CG-OUT/1 profile reference. action='make' requires receiptId; action='parse' requires reference. |
+| [`coreguard_reconcile_multi_ledger`](#coreguard_reconcile_multi_ledger) | `sources` | `expected`, `callerContext` | Reconcile caller-supplied ledger sources against an expected amount/currency and emit named breaks. No ledger API is… |
 | [`coreguard_reconcile_payment`](#coreguard_reconcile_payment) | `authorization` | `challenge`, `settlement`, `receipt`, `callerContext` | Reconcile authorization, settlement evidence, and receipt. Deterministic evidence check only; no external… |
 | [`coreguard_redact_receipt`](#coreguard_redact_receipt) | `receipt` | `reveal`, `callerContext` | Produce a shareable redacted receipt: sensitive fields (credentials, tokens, PAN/card, email, phone, keys) are… |
 | [`coreguard_register_machine`](#coreguard_register_machine) | `machineId`, `manifest` | `owner`, `callerContext` | Create a local machine registration record from a manifest. No external device attestation/TPM trust root… |
@@ -49,15 +64,711 @@ Generated from `initialize` + `tools/list` against `packages/agent-commerce/mcp.
 | [`coreguard_verify_attestation`](#coreguard_verify_attestation) | `attestation`, `attestationId`, `consent`, `executedTrace` | `callerContext` | Verify a CGXA/1 attestation against its consent and executed trace. Offline, fail-closed; no chain/network contact. |
 | [`coreguard_verify_batch_proof`](#coreguard_verify_batch_proof) | `leafDigest`, `root`, `proof` | `callerContext` | Verify a Merkle inclusion proof offline: recompute the root from the leaf digest and the supplied left/right path,… |
 | [`coreguard_verify_consent`](#coreguard_verify_consent) | `consent` | `callerContext` | Verify a consent record's integrity and binding: recompute every commitment against the record's own approved bytes.… |
+| [`coreguard_verify_coredao_delegation_evidence`](#coreguard_verify_coredao_delegation_evidence) | `evidence` | `policy`, `callerContext` | Verify caller-supplied Core DAO delegation evidence for chain 1116, validator allowlist, amount and unbonding… |
+| [`coreguard_verify_coredao_settlement_evidence`](#coreguard_verify_coredao_settlement_evidence) | `evidence` | `expected`, `callerContext` | Verify caller-supplied Core DAO EVM settlement evidence with Core DAO chain-id profile checks. No RPC call; evidence… |
+| [`coreguard_verify_cross_border_instruction`](#coreguard_verify_cross_border_instruction) | `instruction`, `policy` | `callerContext` | Verify a cross-border payment instruction against corridor/currency/amount/cutoff policy. Deterministic policy… |
 | [`coreguard_verify_delegation_chain`](#coreguard_verify_delegation_chain) | `chain` | `trust`, `callerContext` | Verify delegation chain structure/continuity and optionally verify Ed25519 signatures when trust roots/public keys… |
 | [`coreguard_verify_evidence_bundle`](#coreguard_verify_evidence_bundle) | `bundle` | `callerContext` | Verify a portable evidence bundle against its own digest and each item's digest: detects edits, dropped items and… |
 | [`coreguard_verify_execution`](#coreguard_verify_execution) | `consent`, `trace` | `callerContext` | Verify an executed order against a consent record, fail-closed: exact execution -> VERIFIED; any drift -> INVALID… |
+| [`coreguard_verify_fx_rate_lock`](#coreguard_verify_fx_rate_lock) | `lock`, `nowSeconds` | `expected`, `callerContext` | Verify a caller-supplied FX rate lock against an expected intent amount and a pinned expiry. No market-data feed is… |
+| [`coreguard_verify_invoice_match`](#coreguard_verify_invoice_match) | `invoice`, `payment` | `callerContext` | Deterministic 3-way style match between invoice and payment evidence (amount, currency, payee, reference). |
+| [`coreguard_verify_kyc_evidence`](#coreguard_verify_kyc_evidence) | `evidence`, `policy`, `nowSeconds` | `callerContext` | Check a caller-supplied KYC evidence packet for freshness, required documents and provider allowlist. No live KYC or… |
+| [`coreguard_verify_machine_budget_consumption`](#coreguard_verify_machine_budget_consumption) | `lease`, `events` | `callerContext` | Verify machine spend events against a budget lease for amount, window, scope and reference, with named breaks.… |
+| [`coreguard_verify_mt103_fields`](#coreguard_verify_mt103_fields) | `fields` | `callerContext` | Validate mandatory fields and the 32A date/currency/amount shape in a caller-supplied MT103-like field map. No SWIFT… |
+| [`coreguard_verify_payment_authorization_chain`](#coreguard_verify_payment_authorization_chain) | `chain` | `nowSeconds`, `callerContext` | Verify a caller-supplied delegation chain for continuity, scoped authority, expiry and signature markers at a pinned… |
+| [`coreguard_verify_pi_attestation_chain`](#coreguard_verify_pi_attestation_chain) | `chain` | `expected`, `callerContext` | Verify the digest linkage and root of a caller-supplied Pi payment attestation chain. No Pi API or mainnet… |
+| [`coreguard_verify_pi_payment_evidence`](#coreguard_verify_pi_payment_evidence) | `evidence`, `expected` | `callerContext` | Verify caller-supplied Pi Network payment evidence packet against expected values. Explicit boundary: attested/mock… |
 | [`coreguard_verify_receipt`](#coreguard_verify_receipt) | `storePath` | `receiptId`, `callerContext` | CGCP/1 mapping: verify a receipt record and the audit chain in a file-backed control plane. No external… |
+| [`coreguard_verify_robot_handoff_chain`](#coreguard_verify_robot_handoff_chain) | `chain` | `expected`, `callerContext` | Verify a robot task handoff chain for a single task id, continuity, time order and digest linkage. No robot… |
+| [`coreguard_verify_robot_mission_evidence`](#coreguard_verify_robot_mission_evidence) | `receipt`, `evidence` | `receiptDigest`, `callerContext` | Verify robot/agent mission execution evidence against a mission receipt. Offline evidence check. |
+| [`coreguard_verify_sanctions_list_version`](#coreguard_verify_sanctions_list_version) | `evidence`, `policy`, `nowSeconds` | `callerContext` | Check a caller-supplied sanctions-list version stamp against a pinned policy minimum and freshness window. No list… |
+| [`coreguard_verify_stablecoin_reserve_evidence`](#coreguard_verify_stablecoin_reserve_evidence) | `evidence`, `policy`, `nowSeconds` | `callerContext` | Assess caller-supplied stablecoin reserve/attestation evidence for freshness and reserve ratio policy. No issuer API… |
+| [`coreguard_verify_stellar_asset_allowlist`](#coreguard_verify_stellar_asset_allowlist) | `asset`, `allowlist` | `policy`, `callerContext` | Check a Stellar asset (code + issuer) against an allowlist and flag confusable/homoglyph codes that imitate an… |
+| [`coreguard_verify_stellar_claimable_balance`](#coreguard_verify_stellar_claimable_balance) | `balance`, `nowSeconds` | `expected`, `callerContext` | Verify caller-supplied Stellar claimable-balance terms (claimants, predicate window, amount, asset, sponsor) against… |
+| [`coreguard_verify_stellar_dex_path`](#coreguard_verify_stellar_dex_path) | `pathPayment` | `quote`, `policy`, `callerContext` | Verify a caller-supplied Stellar DEX path payment against a quote and a slippage bound, naming hop count and… |
+| [`coreguard_verify_stellar_memo_binding`](#coreguard_verify_stellar_memo_binding) | `memo`, `expected` | `callerContext` | Bind a Stellar envelope memo (text/id/hash/return) to the approved invoice or receipt value, detecting type… |
+| [`coreguard_verify_stellar_multisig_thresholds`](#coreguard_verify_stellar_multisig_thresholds) | `evidence` | `level`, `callerContext` | Check whether the supplied signer weights can reach the declared low/medium/high Stellar multisig threshold. Offline… |
+| [`coreguard_verify_stellar_operation_set`](#coreguard_verify_stellar_operation_set) | `approved`, `executed` | `callerContext` | Compare an approved Stellar operation set with the executed one and name count, order, type, destination, asset,… |
+| [`coreguard_verify_stellar_path_payment`](#coreguard_verify_stellar_path_payment) | `evidence` | `expected`, `callerContext` | Verify caller-supplied Stellar path-payment evidence for status, assets, amounts, destination and path digest. No… |
+| [`coreguard_verify_stellar_sac_allowance`](#coreguard_verify_stellar_sac_allowance) | `evidence`, `currentLedger` | `expected`, `policy`, `callerContext` | Verify Stellar Asset Contract allowance evidence (owner, spender, amount, expiration ledger) against policy. No… |
+| [`coreguard_verify_stellar_sep10_challenge`](#coreguard_verify_stellar_sep10_challenge) | `challenge`, `nowSeconds` | `expected`, `callerContext` | Verify SEP-10 challenge evidence (home domain, web-auth domain, server key, nonce, network passphrase, time bounds)… |
+| [`coreguard_verify_stellar_sep24_anchor_evidence`](#coreguard_verify_stellar_sep24_anchor_evidence) | `evidence` | `expected`, `nowSeconds`, `callerContext` | Verify SEP-24/SEP-31 anchor transaction evidence (kind, status, amounts, fee, quote expiry, Stellar transaction id)… |
+| [`coreguard_verify_stellar_sequence_guard`](#coreguard_verify_stellar_sequence_guard) | `submission` | `seen`, `policy`, `callerContext` | Guard against Stellar replay: verify a submission sequence and transaction hash are unseen, strictly forward and… |
+| [`coreguard_verify_stellar_session_key_scope`](#coreguard_verify_stellar_session_key_scope) | `principalScope`, `sessionScope` | `requested`, `callerContext` | Intersect principal, session-key and requested Stellar scopes and name any overreach before an agent action is… |
+| [`coreguard_verify_stellar_settlement_evidence`](#coreguard_verify_stellar_settlement_evidence) | `evidence`, `expected` | `callerContext` | Verify caller-supplied Stellar settlement evidence against expected payment fields. No Horizon/network call;… |
+| [`coreguard_verify_stellar_smart_account_signers`](#coreguard_verify_stellar_smart_account_signers) | `account` | `policy`, `callerContext` | Verify a caller-supplied Stellar smart-account signer set (weights, thresholds, signer kinds, master weight) against… |
+| [`coreguard_verify_stellar_soroban_auth_entry`](#coreguard_verify_stellar_soroban_auth_entry) | `entry`, `expected`, `currentLedger` | `policy`, `callerContext` | Verify a caller-supplied Soroban authorization entry (contract, function, args digest, root flag, signature… |
+| [`coreguard_verify_stellar_sponsored_reserve`](#coreguard_verify_stellar_sponsored_reserve) | `sponsorship` | `policy`, `callerContext` | Verify Stellar sponsored-reserve evidence (sponsor allowlist, sponsored account, entry count, reserve ceiling). No… |
+| [`coreguard_verify_stellar_submission_evidence`](#coreguard_verify_stellar_submission_evidence) | `binding`, `evidence` | `callerContext` | Verify caller-supplied Stellar submission evidence against a BOUND authorization: envelope bytes, tx hash shape,… |
+| [`coreguard_verify_stellar_time_bounds`](#coreguard_verify_stellar_time_bounds) | `timeBounds`, `nowSeconds` | `ledgerBounds`, `currentLedger`, `maxDurationSeconds`, `callerContext` | Verify Stellar envelope time bounds and optional ledger bounds against a pinned clock and ledger, including a… |
+| [`coreguard_verify_stellar_trustline_policy`](#coreguard_verify_stellar_trustline_policy) | `trustlines`, `plannedSpend` | `policy`, `callerContext` | Verify caller-supplied Stellar trustlines can carry the planned spend (limit, authorization, missing lines) before… |
+| [`coreguard_verify_swift_remittance_evidence`](#coreguard_verify_swift_remittance_evidence) | `evidence`, `expected` | `callerContext` | Verify caller-supplied SWIFT/remittance evidence against expected amount/currency/accounts/reference. Evidence only;… |
 | [`coreguard_verify_task_completion`](#coreguard_verify_task_completion) | `task`, `completion` | `telemetryVerification`, `callerContext` | Verify task completion evidence against task record. Evidence acceptance is not physical-world proof; independent… |
 | [`coreguard_verify_telemetry`](#coreguard_verify_telemetry) | `taskId`, `telemetry` | `trust`, `callerContext` | Verify caller-supplied telemetry evidence structure/digest and optionally verify Ed25519 signature when trust… |
+| [`coreguard_verify_token_approval_revocation`](#coreguard_verify_token_approval_revocation) | `evidence` | `callerContext` | Verify caller-supplied token approval revocation evidence shows a positive previous allowance and a zero current… |
+| [`coreguard_verify_travel_rule_packet`](#coreguard_verify_travel_rule_packet) | `packet` | `policy`, `callerContext` | Check a caller-supplied travel-rule packet for required originator, beneficiary, VASP and amount fields. No VASP… |
+| [`coreguard_verify_ubo_evidence`](#coreguard_verify_ubo_evidence) | `entity` | `policy`, `callerContext` | Verify a caller-supplied beneficial-ownership packet for owner identifiers, percentage sum and disclosure threshold.… |
+| [`coreguard_verify_web3_signature_evidence`](#coreguard_verify_web3_signature_evidence) | `evidence` | `callerContext` | Verify caller-supplied Web3 signature evidence structure and recovered/claimed signer match. No key custody or… |
 | [`coreguard_verify_x402_settlement`](#coreguard_verify_x402_settlement) | `challenge`, `settlement` | `callerContext` | Verify caller-supplied x402 settlement evidence against a challenge. No network confirmation performed;… |
 
 ---
+
+### `coreguard_assess_bridge_risk`
+
+Assess bridge transfer route risk from caller-supplied route/quote/proof/policy data. No bridge API call.
+
+**Required:** `route`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `route` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Bridge route, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "route": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "route",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "route": {
+    "routeId": "br-1",
+    "sourceChain": "ethereum",
+    "destinationChain": "coredao",
+    "quoteExpiresAtSeconds": "1794657900",
+    "slippageBps": 30,
+    "proofDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "policy": {
+    "allowedDestinationChains": [
+      "coredao"
+    ],
+    "maxSlippageBps": 50
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "bridge_risk",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "routeId": "br-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "ROUTE_ID",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "routeId present",
+      "evidence": {}
+    },
+    {
+      "id": "CHAINS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "source/destination chains present",
+      "evidence": {}
+    },
+    {
+      "id": "ALLOW_CHAIN",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "destination chain allowed",
+      "evidence": {}
+    },
+    {
+      "id": "QUOTE_FRESH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "quote not expired",
+      "evidence": {}
+    },
+    {
+      "id": "SLIPPAGE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "slippage within policy",
+      "evidence": {}
+    },
+    {
+      "id": "PROOF",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "proof digest/object present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_assess_credit_line_utilization`
+
+Assess credit line utilization against a max utilization threshold. Deterministic arithmetic only.
+
+**Required:** `line` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `line` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Credit line with limitMinor/usedMinor.",
+  "additionalProperties": true,
+  "properties": {
+    "line": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "line"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "line": {
+    "lineId": "cl-1",
+    "limitMinor": "100000",
+    "usedMinor": "25000",
+    "maxUtilizationPct": 80
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "credit_line_utilization",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "lineId": "cl-1",
+  "utilizationPct": 25,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LINE_ID",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "lineId present",
+      "evidence": {}
+    },
+    {
+      "id": "LIMIT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "limit present",
+      "evidence": {}
+    },
+    {
+      "id": "USED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "used present",
+      "evidence": {}
+    },
+    {
+      "id": "UTILIZATION",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "utilization 25% <= 80%",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_assess_defi_position_risk`
+
+Assess DeFi position risk from caller-supplied snapshot (health factor, LTV, oracle age). No onchain/protocol call.
+
+**Required:** `position`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `position` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Position snapshot, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "position": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "position",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "position": {
+    "positionId": "pos-1",
+    "healthFactor": 1.8,
+    "ltvPct": 55,
+    "oracleUpdatedAtSeconds": "1794657570"
+  },
+  "policy": {
+    "minHealthFactor": 1.2,
+    "maxLtvPct": 70,
+    "maxOracleAgeSeconds": "300"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "defi_position_risk",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "positionId": "pos-1",
+  "healthFactor": 1.8,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "POSITION_ID",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "positionId present",
+      "evidence": {}
+    },
+    {
+      "id": "HEALTH_FACTOR",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "healthFactor 1.8 >= 1.2",
+      "evidence": {}
+    },
+    {
+      "id": "LTV",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "ltv within policy",
+      "evidence": {}
+    },
+    {
+      "id": "ORACLE_AGE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "oracle fresh",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_assess_fx_quote_risk`
+
+Assess FX quote evidence for expiry, spread, provider allowlist, and rate presence at a pinned nowSeconds. Offline; no market data feed.
+
+**Required:** `quote`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `quote` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "FX quote, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "quote": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "quote",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "quote": {
+    "quoteId": "fx-1",
+    "baseCurrency": "USD",
+    "quoteCurrency": "EUR",
+    "rate": "0.92",
+    "spreadBps": 25,
+    "providerId": "fx-a",
+    "expiresAtSeconds": "1794661200"
+  },
+  "policy": {
+    "maxSpreadBps": 50,
+    "allowedProviders": [
+      "fx-a"
+    ]
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "fx_quote_risk",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "quoteId": "fx-1",
+  "expired": false,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "QUOTE_ID",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "quoteId present",
+      "evidence": {}
+    },
+    {
+      "id": "PAIR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "currency pair present",
+      "evidence": {}
+    },
+    {
+      "id": "RATE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "rate parseable",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_EXPIRED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "quote not expired at pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "SPREAD",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "spread within policy",
+      "evidence": {}
+    },
+    {
+      "id": "PROVIDER",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "provider allowed",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_assess_loan_application`
+
+Assess loan application risk from caller-supplied financial fields and policy (DTI, amount, tenor). No credit bureau/bank/regulatory decision.
+
+**Required:** `application`, `policy` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `application` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Loan application and policy.",
+  "additionalProperties": true,
+  "properties": {
+    "application": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "application",
+    "policy"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "application": {
+    "applicantId": "a-1",
+    "monthlyIncomeMinor": "100000",
+    "monthlyDebtMinor": "25000",
+    "requestedAmountMinor": "200000",
+    "tenorMonths": "12"
+  },
+  "policy": {
+    "maxAmountMinor": "300000",
+    "maxDtiPct": 40,
+    "maxTenorMonths": "24"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "loan_application_assessment",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "applicantId": "a-1",
+  "dtiPct": 25,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "APPLICANT",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "applicantId present",
+      "evidence": {}
+    },
+    {
+      "id": "INCOME",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "monthly income present",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "requested amount within policy",
+      "evidence": {}
+    },
+    {
+      "id": "DTI",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "DTI 25 <= 40",
+      "evidence": {}
+    },
+    {
+      "id": "TENOR",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "tenor within policy",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed. Loan assessment is deterministic over caller-supplied data; no credit bureau, bank core, or regulatory decision is performed."
+}
+```
+
+### `coreguard_assess_machine_sla`
+
+Assess machine/agent SLA from caller-supplied downtime/events against policy thresholds. Deterministic, offline.
+
+**Required:** `events` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `events` | array of `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Events and SLA policy.",
+  "additionalProperties": true,
+  "properties": {
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "events"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "events": [
+    {
+      "type": "DOWNTIME",
+      "durationSeconds": "30"
+    },
+    {
+      "type": "DOWNTIME",
+      "durationSeconds": "20"
+    }
+  ],
+  "policy": {
+    "maxDowntimeSeconds": "60"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "machine_sla_assessment",
+  "spec": "CG-W4/1",
+  "status": "REFUSED",
+  "refusal": {
+    "code": "INVALID_ARGUMENT",
+    "detail": "events must be an array"
+  },
+  "field": "events",
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
 
 ### `coreguard_assess_risk`
 
@@ -1063,6 +1774,120 @@ Build a CGXA/1 offline execution attestation from a consent record and executed 
 }
 ```
 
+### `coreguard_canonicalize_payment_instruction`
+
+Normalize a caller-supplied payment instruction into a canonical, digest-bound object ready for approval. Offline; no bank or rail contact.
+
+**Required:** `instruction` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `instruction` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Payment instruction to canonicalize.",
+  "additionalProperties": true,
+  "properties": {
+    "instruction": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "instruction"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "instruction": {
+    "instructionId": "pay-1",
+    "payerId": "buyer",
+    "payeeId": "merchant",
+    "amountMinor": "10000",
+    "currency": "USD",
+    "sourceCountry": "US",
+    "destinationCountry": "GB",
+    "purpose": "SUPP"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "canonicalize_payment_instruction",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "canonical": {
+    "instructionId": "pay-1",
+    "payerId": "buyer",
+    "payeeId": "merchant",
+    "amountMinor": "10000",
+    "currency": "USD",
+    "purpose": "SUPP",
+    "corridor": "US->GB"
+  },
+  "digest": "sha256:c42945aec4fa5396760382b4c433acde87e4a23097e9e064de55752f7748038b",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "INSTRUCTION_ID",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "instructionId present",
+      "evidence": {}
+    },
+    {
+      "id": "PAYER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "payerId present",
+      "evidence": {}
+    },
+    {
+      "id": "PAYEE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "payeeId present",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amountMinor is a digit string",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "currency present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
+}
+```
+
 ### `coreguard_check_limits`
 
 CGCP/1 mapping: evaluate policy/limit decision for an agent request in a file-backed control plane. No funds moved and no external IdP/KMS involved.
@@ -1449,6 +2274,278 @@ Check/consume/release a receiptId in a consumption ledger. Default is process-lo
 }
 ```
 
+### `coreguard_create_incident_war_room`
+
+Create a deterministic incident war-room packet from incident metadata, events, and actions. Local evidence packaging only.
+
+**Required:** `incident` · **Optional:** `events`, `actions`, `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `incident` | `object` | **required** | — |  |
+| `events` | array of `object` | optional | — |  |
+| `actions` | array of `object` | optional | — |  |
+| `nowSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Incident metadata, events, actions.",
+  "additionalProperties": true,
+  "properties": {
+    "incident": {
+      "type": "object"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "incident"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "incident": {
+    "incidentId": "inc-1",
+    "severity": "HIGH",
+    "summary": "Unexpected spend spike"
+  },
+  "events": [
+    {
+      "atSeconds": "1794657600",
+      "type": "ALERT",
+      "actor": "monitor",
+      "detail": "spike detected"
+    }
+  ],
+  "actions": [
+    {
+      "action": "freeze agent",
+      "owner": "ops",
+      "status": "OPEN"
+    }
+  ],
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "incident_war_room",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "packet": {
+    "spec": "CG-W4/1",
+    "type": "incident_war_room",
+    "incidentId": "inc-1",
+    "severity": "HIGH",
+    "createdAtSeconds": "1794657600",
+    "summary": "Unexpected spend spike",
+    "events": [
+      {
+        "atSeconds": "1794657600",
+        "type": "ALERT",
+        "actor": "monitor",
+        "detail": "spike detected",
+        "digest": "sha256:fa562e2154e232804f64b6dc4e7ea4d1357e717ddc9c98fdd5f71bbae9de7ba7"
+      }
+    ],
+    "actions": [
+      {
+        "action": "freeze agent",
+        "owner": "ops",
+        "status": "OPEN"
+      }
+    ]
+  },
+  "packetDigest": "sha256:0913964ee0e93e4a4dc817b3e5e7052493fe76aec13b18a154fe3f09d50cc50d",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "INCIDENT_ID",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "incidentId present",
+      "evidence": {}
+    },
+    {
+      "id": "EVENTS",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "events present",
+      "evidence": {}
+    },
+    {
+      "id": "ACTIONS",
+      "ok": true,
+      "severity": "LOW",
+      "detail": "actions present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_create_inference_receipt`
+
+Create a deterministic receipt binding caller-supplied model, prompt, output and policy digests with cost and latency. It does not attest correctness.
+
+**Required:** `evidence` · **Optional:** `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Inference evidence to bind.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "modelId": "model-x",
+    "promptDigest": "sha256:4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b",
+    "outputDigest": "sha256:5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "policyDigest": "sha256:6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d",
+    "costMinor": "10",
+    "latencyMs": 42
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "create_inference_receipt",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "receipt": {
+    "spec": "CG-W5/1",
+    "type": "inference_receipt",
+    "modelId": "model-x",
+    "promptDigest": "sha256:4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b",
+    "outputDigest": "sha256:5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "policyDigest": "sha256:6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d",
+    "costMinor": "10",
+    "latencyMs": 42,
+    "createdAtSeconds": "1794657600"
+  },
+  "receiptDigest": "sha256:969c24b0ca824d7dcc59e5a00887f6f1c69b311fe187fffd5950c84547456775",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MODEL",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "modelId present",
+      "evidence": {}
+    },
+    {
+      "id": "PROMPT_DIGEST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "promptDigest format",
+      "evidence": {}
+    },
+    {
+      "id": "OUTPUT_DIGEST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "outputDigest format",
+      "evidence": {}
+    },
+    {
+      "id": "POLICY_DIGEST",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "policyDigest present",
+      "evidence": {}
+    },
+    {
+      "id": "COST",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "costMinor parseable",
+      "evidence": {}
+    },
+    {
+      "id": "LATENCY",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "latencyMs non-negative",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureau
+… (abridged — full object is returned by the server)
+```
+
 ### `coreguard_create_intent`
 
 CGCP/1 mapping: create an intent/approval request in a self-hosted file-backed control plane. Not a blockchain receipt and not payment execution.
@@ -1554,6 +2651,142 @@ CGCP/1 mapping: create an intent/approval request in a self-hosted file-backed c
 }
 ```
 
+### `coreguard_create_machine_budget_lease`
+
+Create a deterministic, digest-bound budget lease for a machine or robot with scope, time window and amount ceiling. No control of any device.
+
+**Required:** `lease` · **Optional:** `policy`, `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `lease` | `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `nowSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Lease terms and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "lease": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "lease"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "lease": {
+    "leaseId": "lease-1",
+    "machineId": "robot-1",
+    "scope": [
+      "deliver"
+    ],
+    "amountMinor": "1000",
+    "startAtSeconds": "1794657600",
+    "endAtSeconds": "1794661200"
+  },
+  "policy": {
+    "allowedScopes": [
+      "deliver",
+      "scan"
+    ],
+    "maxAmountMinor": "2000"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "create_machine_budget_lease",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "lease": {
+    "spec": "CG-W5/1",
+    "type": "machine_budget_lease",
+    "leaseId": "lease-1",
+    "machineId": "robot-1",
+    "scope": [
+      "deliver"
+    ],
+    "amountMinor": "1000",
+    "startAtSeconds": "1794657600",
+    "endAtSeconds": "1794661200",
+    "policyDigest": "sha256:461bace4fd239fc8a475b52dc47756cb7d3f31cf0547fe8f5767fe5eab1b6566",
+    "createdAtSeconds": "1794657600"
+  },
+  "leaseDigest": "sha256:5c9e1e7810bbbd41192722fc90e69f203b1703bebc9e2805123d3774cf84c260",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LEASE_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "leaseId present",
+      "evidence": {}
+    },
+    {
+      "id": "MACHINE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "machineId present",
+      "evidence": {}
+    },
+    {
+      "id": "WINDOW",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "valid time window",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "lease amount within policy",
+      "evidence": {}
+    },
+    {
+      "id": "SCOPES",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "scopes are non-empty and allowed",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certi
+… (abridged — full object is returned by the server)
+```
+
 ### `coreguard_create_machine_task`
 
 Create a deterministic machine task record with terms/price/SLA conditions. No payment custody or physical execution guarantee.
@@ -1626,6 +2859,148 @@ Create a deterministic machine task record with terms/price/SLA conditions. No p
   "taskDigest": "7c8827e0e2086576d7d5d40eddca6203a090f29246c15836128159ba35eec2ea",
   "boundary": "deterministic offline verification/planning surface; no payment custody, no broadcast, no network calls; x402 settlement/telemetry/physical completion verified only from caller-supplied evidence; VERIFIED != SAFE."
 }
+```
+
+### `coreguard_create_robot_mission_receipt`
+
+Create a deterministic robot/agent mission receipt binding mission, zone, budget, and time window to a policy digest. Offline; no robot control.
+
+**Required:** `mission`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `mission` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Mission, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "mission": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "mission",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "mission": {
+    "missionId": "m-1",
+    "robotId": "r-1",
+    "zoneId": "zone-a",
+    "maxSpendMinor": "500",
+    "startAtSeconds": "1794657600",
+    "endAtSeconds": "1794661200"
+  },
+  "policy": {
+    "allowedZones": [
+      "zone-a"
+    ],
+    "maxSpendMinor": "1000"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "robot_mission_receipt",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "receipt": {
+    "spec": "CG-W4/1",
+    "type": "robot_mission_receipt",
+    "mission": {
+      "missionId": "m-1",
+      "robotId": "r-1",
+      "zoneId": "zone-a",
+      "maxSpendMinor": "500",
+      "startAtSeconds": "1794657600",
+      "endAtSeconds": "1794661200"
+    },
+    "policyDigest": "sha256:31fbfc0bc02f710bcf1dfe5f854f75fc104635304dbd69fad7bf9e194aafc651",
+    "createdAtSeconds": "1794657600"
+  },
+  "receiptDigest": "sha256:671482a551c8aca9a778971699a27b1d639f43ac912881dd874e295c7a116594",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MISSION_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "missionId present",
+      "evidence": {}
+    },
+    {
+      "id": "ROBOT_ID",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "robotId present",
+      "evidence": {}
+    },
+    {
+      "id": "WINDOW",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "valid time window",
+      "evidence": {}
+    },
+    {
+      "id": "GEOFENCE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "zone allowed",
+      "evidence": {}
+    },
+    {
+      "id": "BUDGET",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "mission budget within policy",
+      "evidence": {}
+    },
+    {
+      "id": "NOW",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "pinned nowSeconds provided",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no set
+… (abridged — full object is returned by the server)
 ```
 
 ### `coreguard_decide_outcome`
@@ -3123,6 +4498,143 @@ CGCP/1 mapping: record an execution receipt in a self-hosted file-backed control
 }
 ```
 
+### `coreguard_issue_stellar_session_receipt`
+
+Issue a digest-bound Stellar session receipt chaining policy digest, action digest, decision and cumulative spend for later owner review. Nothing is broadcast.
+
+**Required:** `evidence` · **Optional:** `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Session receipt evidence.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server; the `$ref` items are the exact objects returned by the earlier steps — paste those instead of the placeholder):
+
+```json
+{
+  "evidence": {
+    "sessionId": "session-1",
+    "network": "testnet",
+    "policyDigest": {
+      "$ref": "policyDigest returned by coreguard_compile_stellar_session_policy"
+    },
+    "actionDigest": {
+      "$ref": "actionDigest returned by coreguard_evaluate_stellar_session_key"
+    },
+    "decision": "ALLOW",
+    "spentMinorBefore": "100",
+    "spentMinorAfter": "200",
+    "atSeconds": "1794657600",
+    "stellarTxHash": "abababababababababababababababababababababababababababababababab"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "issue_stellar_session_receipt",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "receipt": {
+    "spec": "CG-W6/1",
+    "type": "stellar_session_receipt",
+    "sessionId": "session-1",
+    "network": "testnet",
+    "policyDigest": "sha256:d2f54d30fd47ca77150810132d9e5ac1fb0469dbda41522623e8b45338b79071",
+    "actionDigest": "sha256:9a14caf3e61e75232f5683afbee2bea32d416f966b98651bc00dbff88b7a5aa8",
+    "decision": "ALLOW",
+    "spentMinorBefore": "100",
+    "spentMinorAfter": "200",
+    "previousReceiptDigest": null,
+    "atSeconds": "1794657600",
+    "stellarTxHash": "abababababababababababababababababababababababababababababababab"
+  },
+  "receiptDigest": "sha256:00722e706fe7b696f7d3e0fce7471feaf0a56a0f3adf8bb91c72ce87fafbb9e3",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "SESSION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sessionId present",
+      "evidence": {}
+    },
+    {
+      "id": "POLICY_DIGEST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "policyDigest is a sha256 digest",
+      "evidence": {}
+    },
+    {
+      "id": "ACTION_DIGEST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "actionDigest is a sha256 digest",
+      "evidence": {}
+    },
+    {
+      "id": "NETWORK",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "network=testnet",
+      "evidence": {}
+    },
+    {
+      "id": "DECISION",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "decision=ALLOW",
+      "evidence": {}
+    },
+    {
+      "id": "SPEND_MONOTONIC",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "after 200 >= before 100",
+      "evidence": {}
+    },
+    {
+      "id": "TIME_PINNED",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "receipt time is pinned",
+… (abridged — full object is returned by the server)
+```
+
 ### `coreguard_meter_agent_usage`
 
 Deterministically meter agent usage/cost events into an auditable total. No billing custody or external payment.
@@ -3201,6 +4713,135 @@ Deterministically meter agent usage/cost events into an auditable total. No bill
 }
 ```
 
+### `coreguard_parse_iso20022_payment`
+
+Parse and validate a caller-supplied ISO 20022-like payment message (pain.001/pacs.008/camt.054 etc.) into deterministic checks and a digest. Offline; no SWIFT/bank network access.
+
+**Required:** `message` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `message` | `object` | **required** | — | ISO20022-like JSON message |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "ISO 20022-like payment message to parse.",
+  "additionalProperties": true,
+  "properties": {
+    "message": {
+      "type": "object",
+      "description": "ISO20022-like JSON message"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "message"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "message": {
+    "messageType": "pacs.008",
+    "messageId": "msg-001",
+    "creationDateTime": "2026-11-25T12:00:00Z",
+    "debtor": {
+      "name": "Alice"
+    },
+    "creditor": {
+      "name": "Bob"
+    },
+    "amount": "10000",
+    "currency": "USD"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "iso20022_payment_parse",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "messageType": "PACS.008",
+  "messageId": "msg-001",
+  "amount": "10000",
+  "currency": "USD",
+  "digest": "sha256:645de46c0ecf5163442f074dc4b1f38075636814ee923bacb7e43515f1681e57",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MSG_TYPE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "messageType=PACS.008",
+      "evidence": {
+        "messageType": "PACS.008"
+      }
+    },
+    {
+      "id": "MSG_ID",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "messageId present",
+      "evidence": {}
+    },
+    {
+      "id": "CREATION_DT",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "creationDateTime present",
+      "evidence": {}
+    },
+    {
+      "id": "DEBTOR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "debtor present",
+      "evidence": {}
+    },
+    {
+      "id": "CREDITOR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "creditor present",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount parseable",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "currency present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
 ### `coreguard_parse_x402_challenge`
 
 Parse and normalize an x402 payment challenge (HTTP 402 accepts). Offline deterministic validation only; no network contact, no payment execution.
@@ -3276,6 +4917,176 @@ Parse and normalize an x402 payment challenge (HTTP 402 accepts). Offline determ
 }
 ```
 
+### `coreguard_preflight_stellar_agent_payment`
+
+Pre-execution gate for an agent-proposed Stellar action. Checks policy, replay, authority scopes, time bounds and exact envelope-byte binding. Makes no Stellar RPC, Horizon, wallet or network call; fail closed with named refusals.
+
+**Required:** `proposal`, `policy` · **Optional:** `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `proposal` | `object` | **required** | — | Caller-supplied proposal including XDR envelope bytes and projected operation fields. |
+| `policy` | `object` | **required** | — | Caller-supplied allowlists, ceiling, scopes and replay policy. |
+| `nowSeconds` | `string` | optional | — | Pinned unix-seconds string; never the wall clock. |
+| `callerContext` | `object` | optional | — | Optional caller-supplied metadata echoed back; never used as a cryptographic input. |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "proposal": {
+      "type": "object",
+      "description": "Caller-supplied proposal including XDR envelope bytes and projected operation fields."
+    },
+    "policy": {
+      "type": "object",
+      "description": "Caller-supplied allowlists, ceiling, scopes and replay policy."
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "Pinned unix-seconds string; never the wall clock."
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+    }
+  },
+  "required": [
+    "proposal",
+    "policy"
+  ],
+  "description": "Preflight a Stellar agent payment against a named policy."
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "proposal": {
+    "network": "testnet",
+    "sourceAccount": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "asset": "native",
+    "amount": "5",
+    "memo": "cg-sg-reference",
+    "sequence": "1",
+    "envelopeXdr": "AAAAAgAAAQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+    "envelopeProjection": {
+      "network": "testnet",
+      "sourceAccount": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "asset": "native",
+      "amount": "5",
+      "memo": "cg-sg-reference",
+      "sequence": "1"
+    },
+    "nonce": "nonce-reference",
+    "scopes": [
+      "pay"
+    ],
+    "agentScopes": [
+      "pay",
+      "read"
+    ],
+    "timeBounds": {
+      "minTime": "1794657600",
+      "maxTime": "1794661200"
+    }
+  },
+  "policy": {
+    "allowedNetworks": [
+      "testnet"
+    ],
+    "allowedAssets": [
+      "native"
+    ],
+    "allowedDestinations": [
+      "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+    ],
+    "maxAmount": "100",
+    "requireMemo": true,
+    "requireNonce": true,
+    "requireTimeBounds": true,
+    "requiredScopes": [
+      "pay"
+    ],
+    "usedNonces": []
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "stellar_authorization",
+  "spec": "CG-SG/1",
+  "status": "OK",
+  "verdict": "ALLOW",
+  "intentDigest": "sha256:ebcaf4ff9b0bdefc52fb51d8ab7321358986bb168751e24126a046c47c0e322f",
+  "envelopeDigest": "sha256:bac07cd7e45eed718c83042ca75f5c523b7f2990dd558cb26ed08883fe973fe2",
+  "policyDigest": "sha256:7f3a5a5d09439b50c2a70d0622e1c3f3049f12f2378490954922ebe8abb46d7b",
+  "boundDigest": "sha256:18739248a3a7d2141e7518f3a9c63fcffe42320d3cfc6a78713f08347487d5f1",
+  "intent": {
+    "network": "testnet",
+    "sourceAccount": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "asset": "native",
+    "amount": "5",
+    "memo": "cg-sg-reference",
+    "sequence": "1",
+    "nonce": "nonce-reference",
+    "agentId": "",
+    "scopes": [
+      "pay"
+    ],
+    "agentScopes": [
+      "pay",
+      "read"
+    ],
+    "timeBounds": {
+      "minTime": "1794657600",
+      "maxTime": "1794661200"
+    },
+    "purpose": ""
+  },
+  "summary": {
+    "checks": [
+      {
+        "id": "policy:networks",
+        "ok": true,
+        "detail": "policy must name allowedNetworks including the proposal network",
+        "evidence": {}
+      },
+      {
+        "id": "policy:assets",
+        "ok": true,
+        "detail": "policy must name allowedAssets including the proposal asset",
+        "evidence": {}
+      },
+      {
+        "id": "policy:destinations",
+        "ok": true,
+        "detail": "policy must name allowedDestinations including the proposal destination",
+        "evidence": {}
+      },
+      {
+        "id": "policy:maxAmount",
+        "ok": true,
+        "detail": "policy.maxAmount must be a positive decimal ceiling and cover the proposed amount",
+        "evidence": {}
+      },
+      {
+… (abridged — full object is returned by the server)
+```
+
 ### `coreguard_profile_reference`
 
 Create or parse a CG-OUT/1 profile reference. action='make' requires receiptId; action='parse' requires reference.
@@ -3342,6 +5153,109 @@ Create or parse a CG-OUT/1 profile reference. action='make' requires receiptId; 
     "profile": "CG-OUT/1",
     "profile_version": 1
   }
+}
+```
+
+### `coreguard_reconcile_multi_ledger`
+
+Reconcile caller-supplied ledger sources against an expected amount/currency and emit named breaks. No ledger API is contacted.
+
+**Required:** `sources` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `sources` | array of `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Ledger sources and expected values.",
+  "additionalProperties": true,
+  "properties": {
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "sources"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "sources": [
+    {
+      "sourceId": "bank",
+      "amountMinor": "10000",
+      "currency": "USD",
+      "reference": "r-1",
+      "digest": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+    },
+    {
+      "sourceId": "ledger",
+      "amountMinor": "10000",
+      "currency": "USD",
+      "reference": "r-2",
+      "digest": "sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5"
+    }
+  ],
+  "expected": {
+    "amountMinor": "10000",
+    "currency": "USD"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "reconcile_multi_ledger",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "sourceCount": 2,
+  "breaks": [],
+  "digest": "sha256:0951d2b3a74f3a125c2cff23bc181545d471e85030e978f6429e2432aa1dc9f4",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "SOURCES",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "2 sources supplied",
+      "evidence": {}
+    },
+    {
+      "id": "BREAKS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "0 ledger break(s)",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
 }
 ```
 
@@ -4397,6 +6311,380 @@ Verify a consent record's integrity and binding: recompute every commitment agai
 
 <sub>Call-time clock fields (1) are shown as placeholders; they are read by the tool, not committed by it.</sub>
 
+### `coreguard_verify_coredao_delegation_evidence`
+
+Verify caller-supplied Core DAO delegation evidence for chain 1116, validator allowlist, amount and unbonding policy. No RPC call.
+
+**Required:** `evidence` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Delegation evidence and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "chainId": 1116,
+    "delegator": "delegator-1",
+    "validator": "validator-1",
+    "amount": "1000",
+    "status": "BONDED",
+    "unbondingSeconds": "100"
+  },
+  "policy": {
+    "allowedValidators": [
+      "validator-1"
+    ],
+    "minAmount": "100",
+    "maxUnbondingSeconds": "200"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_coredao_delegation_evidence",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "validator": "validator-1",
+  "amount": "1000",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "CHAIN_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "caller-supplied chainId is explicitly 1116",
+      "evidence": {}
+    },
+    {
+      "id": "DELEGATOR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "delegator present",
+      "evidence": {}
+    },
+    {
+      "id": "VALIDATOR",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "validator allowed when an allowlist is supplied",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "delegated amount meets policy minimum",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "status=BONDED",
+      "evidence": {}
+    },
+    {
+      "id": "UNBONDING",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "unbonding period within policy",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. No Core DAO RPC or staking contract call is made; evidence is caller-supplied."
+}
+```
+
+### `coreguard_verify_coredao_settlement_evidence`
+
+Verify caller-supplied Core DAO EVM settlement evidence with Core DAO chain-id profile checks. No RPC call; evidence only.
+
+**Required:** `evidence` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Core DAO evidence and optional expected values.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "chainId": 1116,
+    "txHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "status": 1,
+    "to": "0x0000000000000000000000000000000000000042",
+    "amountWei": "10000"
+  },
+  "expected": {
+    "to": "0x0000000000000000000000000000000000000042",
+    "amountWei": "10000"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "coredao_settlement_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "txHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "chainId": "1116",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "CHAIN_ID",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "chainId present/matches",
+      "evidence": {}
+    },
+    {
+      "id": "TX_HASH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "txHash format",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "status=1",
+      "evidence": {}
+    },
+    {
+      "id": "TO",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "to matches",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amountWei matches when expected",
+      "evidence": {}
+    },
+    {
+      "id": "TOKEN",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "tokenAddress matches when expected",
+      "evidence": {}
+    },
+    {
+      "id": "COREDAO_CHAIN",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "chainId must be 1116",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_cross_border_instruction`
+
+Verify a cross-border payment instruction against corridor/currency/amount/cutoff policy. Deterministic policy evidence only; no live compliance or sanctions screening.
+
+**Required:** `instruction`, `policy` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `instruction` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Instruction and corridor policy.",
+  "additionalProperties": true,
+  "properties": {
+    "instruction": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "instruction",
+    "policy"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "instruction": {
+    "amountMinor": "10000",
+    "currency": "USD",
+    "sourceCountry": "US",
+    "destinationCountry": "GB",
+    "purposeCode": "SUPP",
+    "submissionHourUtc": 10
+  },
+  "policy": {
+    "maxAmountMinor": "50000",
+    "allowedCurrencies": [
+      "USD",
+      "EUR"
+    ],
+    "allowedCorridors": [
+      "US->GB"
+    ],
+    "cutoffHourUtc": 17
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "cross_border_instruction_verification",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "corridor": "US->GB",
+  "amount": "10000",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "AMOUNT_PARSE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "instruction.amountMinor parseable",
+      "evidence": {}
+    },
+    {
+      "id": "MAX_AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount 10000 <= max 50000",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "currency allowed",
+      "evidence": {}
+    },
+    {
+      "id": "CORRIDOR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "corridor US->GB allowed",
+      "evidence": {}
+    },
+    {
+      "id": "PURPOSE",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "purpose present",
+      "evidence": {}
+    },
+    {
+      "id": "CUTOFF",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "submission within cutoff",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
 ### `coreguard_verify_delegation_chain`
 
 Verify delegation chain structure/continuity and optionally verify Ed25519 signatures when trust roots/public keys are supplied. Verification proves signatures over supplied payloads, not delegator identity beyond supplied key material.
@@ -4690,6 +6978,977 @@ Verify an executed order against a consent record, fail-closed: exact execution 
 
 **Drift variant** — same consent, executed total `57000` instead of `47000`: verdict `INVALID`, classification `VIOLATIONS`.
 
+### `coreguard_verify_fx_rate_lock`
+
+Verify a caller-supplied FX rate lock against an expected intent amount and a pinned expiry. No market-data feed is used.
+
+**Required:** `lock`, `nowSeconds` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `lock` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Rate lock, optional expected values, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "lock": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "lock",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "lock": {
+    "lockId": "fx-lock-1",
+    "baseCurrency": "USD",
+    "quoteCurrency": "EUR",
+    "rate": "0.92",
+    "amountMinor": "10000",
+    "quoteMinor": "9200",
+    "expiresAtSeconds": "1794658200"
+  },
+  "expected": {
+    "amountMinor": "10000",
+    "quoteMinor": "9200"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_fx_rate_lock",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "lockId": "fx-lock-1",
+  "expired": false,
+  "digest": "sha256:8be1758b005b69fea26db85ade19dddef23499a0bdf2feb19101a748b7a60feb",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LOCK_ID",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "lockId present",
+      "evidence": {}
+    },
+    {
+      "id": "PAIR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "currency pair present",
+      "evidence": {}
+    },
+    {
+      "id": "RATE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "rate=0.92",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "locked amount matches expected amount",
+      "evidence": {}
+    },
+    {
+      "id": "QUOTE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "locked quote matches expected quote",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_EXPIRED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "rate lock not expired at pinned nowSeconds",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_invoice_match`
+
+Deterministic 3-way style match between invoice and payment evidence (amount, currency, payee, reference).
+
+**Required:** `invoice`, `payment` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `invoice` | `object` | **required** | — |  |
+| `payment` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Invoice and payment evidence.",
+  "additionalProperties": true,
+  "properties": {
+    "invoice": {
+      "type": "object"
+    },
+    "payment": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "invoice",
+    "payment"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "invoice": {
+    "invoiceId": "inv-1",
+    "amountMinor": "10000",
+    "currency": "USD",
+    "payeeId": "merch-1",
+    "reference": "ref-1"
+  },
+  "payment": {
+    "amountMinor": "10000",
+    "currency": "USD",
+    "payeeId": "merch-1",
+    "reference": "ref-1"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "invoice_match",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "invoiceId": "inv-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "INVOICE_ID",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "invoiceId present",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount matches",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "currency matches",
+      "evidence": {}
+    },
+    {
+      "id": "PAYEE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "payee matches",
+      "evidence": {}
+    },
+    {
+      "id": "REFERENCE",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "reference matches when present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_kyc_evidence`
+
+Check a caller-supplied KYC evidence packet for freshness, required documents and provider allowlist. No live KYC or identity-provider call.
+
+**Required:** `evidence`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "KYC evidence, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "subjectId": "subject-1",
+    "result": "VERIFIED",
+    "checkedAtSeconds": "1794657590",
+    "documentDigests": [
+      "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    ],
+    "providerId": "kyc-a"
+  },
+  "policy": {
+    "maxAgeSeconds": "3600",
+    "requiredDocuments": [
+      "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    ],
+    "allowedProviders": [
+      "kyc-a"
+    ]
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_kyc_evidence",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "subjectId": "subject-1",
+  "fresh": true,
+  "missingDocuments": [],
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "SUBJECT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "subjectId present",
+      "evidence": {}
+    },
+    {
+      "id": "RESULT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "result=VERIFIED",
+      "evidence": {}
+    },
+    {
+      "id": "FRESH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "KYC evidence is fresh at pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "DOCUMENTS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "missing document digests: none",
+      "evidence": {}
+    },
+    {
+      "id": "PROVIDER",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "provider allowed when an allowlist is supplied",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. KYC evidence is caller-supplied; no identity provider, document registry or regulator decision is contacted."
+}
+```
+
+### `coreguard_verify_machine_budget_consumption`
+
+Verify machine spend events against a budget lease for amount, window, scope and reference, with named breaks. Offline arithmetic only.
+
+**Required:** `lease`, `events` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `lease` | `object` | **required** | — |  |
+| `events` | array of `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Lease and consumption events.",
+  "additionalProperties": true,
+  "properties": {
+    "lease": {
+      "type": "object"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "lease",
+    "events"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "lease": {
+    "leaseId": "lease-1",
+    "machineId": "robot-1",
+    "scope": [
+      "deliver"
+    ],
+    "amountMinor": "1000",
+    "startAtSeconds": "1794657600",
+    "endAtSeconds": "1794661200"
+  },
+  "events": [
+    {
+      "atSeconds": "1794657610",
+      "amountMinor": "100",
+      "scope": "deliver",
+      "reference": "event-1"
+    }
+  ]
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_machine_budget_consumption",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "leaseId": "lease-1",
+  "spentMinor": "100",
+  "remainingMinor": "900",
+  "breaks": [],
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "EVENTS",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "1 consumption events",
+      "evidence": {}
+    },
+    {
+      "id": "BREAKS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "0 policy break(s)",
+      "evidence": {}
+    },
+    {
+      "id": "BUDGET",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "spent 100 <= lease 1000",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_mt103_fields`
+
+Validate mandatory fields and the 32A date/currency/amount shape in a caller-supplied MT103-like field map. No SWIFT access.
+
+**Required:** `fields` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fields` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "MT103-like field map.",
+  "additionalProperties": true,
+  "properties": {
+    "fields": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "fields"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "fields": {
+    ":20:": "ref-1",
+    ":23B:": "CRED",
+    ":32A:": "261125USD10000,00",
+    ":50K:": "Alice",
+    ":59:": "Bob",
+    ":70:": "invoice-1",
+    "uetr": "uetr-1"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_mt103_fields",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "present": [
+    ":20:",
+    ":23B:",
+    ":32A:",
+    ":50K:",
+    ":59:",
+    ":70:"
+  ],
+  "missing": [],
+  "parsed32A": {
+    "date": "261125",
+    "currency": "USD",
+    "amount": "10000,00"
+  },
+  "digest": "sha256:4d238a679fc9c2c8db5aa368356386cad17883d3e8c05bddbd4e4a7a40a8b2f5",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MANDATORY_FIELDS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "missing tags: none",
+      "evidence": {}
+    },
+    {
+      "id": "32A_FORMAT",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "field 32A is YYMMDDCCCamount",
+      "evidence": {}
+    },
+    {
+      "id": "UETR",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "uetr present when supplied",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_payment_authorization_chain`
+
+Verify a caller-supplied delegation chain for continuity, scoped authority, expiry and signature markers at a pinned time. No IdP call.
+
+**Required:** `chain` · **Optional:** `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `chain` | array of `object` | **required** | — |  |
+| `nowSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Delegation links and pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "chain": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "chain"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "chain": [
+    {
+      "delegator": "principal",
+      "delegate": "agent-a",
+      "scope": [
+        "pay",
+        "read"
+      ],
+      "expiresAtSeconds": "1794657700",
+      "signature": "sig-a"
+    },
+    {
+      "delegator": "agent-a",
+      "delegate": "agent-b",
+      "scope": [
+        "pay"
+      ],
+      "expiresAtSeconds": "1794657700",
+      "signature": "sig-b"
+    }
+  ],
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_payment_authorization_chain",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "root": "principal",
+  "terminal": "agent-b",
+  "scopeIntersection": [
+    "pay"
+  ],
+  "expiredLinks": [],
+  "chainDigest": "sha256:c6c089435748e04fe08c3db1cafda2a9d45d94789391a3dc4fe57294a67c2eda",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LINKS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "2 authorization links",
+      "evidence": {}
+    },
+    {
+      "id": "CONTINUOUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "each delegate is the next delegator",
+      "evidence": {}
+    },
+    {
+      "id": "SCOPE_PRESENT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "every link carries at least one scope",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_EXPIRED",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "expired links: 0",
+      "evidence": {}
+    },
+    {
+      "id": "SIGNATURES",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "every link carries a caller-supplied signature marker",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_pi_attestation_chain`
+
+Verify the digest linkage and root of a caller-supplied Pi payment attestation chain. No Pi API or mainnet settlement check.
+
+**Required:** `chain` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `chain` | array of `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Attestation links and optional expectations.",
+  "additionalProperties": true,
+  "properties": {
+    "chain": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "chain"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "chain": [
+    {
+      "paymentId": "pi-1",
+      "attestor": "attestor-a",
+      "digest": "sha256:f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"
+    },
+    {
+      "paymentId": "pi-1",
+      "attestor": "attestor-b",
+      "previousDigest": "sha256:f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6",
+      "digest": "sha256:0707070707070707070707070707070707070707070707070707070707070707"
+    }
+  ],
+  "expected": {
+    "paymentId": "pi-1",
+    "rootDigest": "sha256:0707070707070707070707070707070707070707070707070707070707070707"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_pi_attestation_chain",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "rootDigest": "sha256:0707070707070707070707070707070707070707070707070707070707070707",
+  "paymentId": "pi-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LINKS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "2 attestation links",
+      "evidence": {}
+    },
+    {
+      "id": "DIGESTS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "every link carries a sha256 digest",
+      "evidence": {}
+    },
+    {
+      "id": "LINKED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "each link cites a valid previous sha256 digest",
+      "evidence": {}
+    },
+    {
+      "id": "ROOT",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "attestation root matches expected root",
+      "evidence": {}
+    },
+    {
+      "id": "PAYMENT_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "paymentId matches expected",
+      "evidence": {}
+    },
+    {
+      "id": "ATTESTORS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "every link names an attestor",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. Pi attestation evidence is caller-supplied; no Pi Network API or mainnet settlement check is performed."
+}
+```
+
+### `coreguard_verify_pi_payment_evidence`
+
+Verify caller-supplied Pi Network payment evidence packet against expected values. Explicit boundary: attested/mock evidence only, no live Pi API/mainnet verification.
+
+**Required:** `evidence`, `expected` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Pi payment evidence and expected values.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "expected"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "paymentId": "pi-1",
+    "status": "COMPLETED",
+    "amount": "3.14",
+    "currency": "PI",
+    "payerId": "u1",
+    "payeeId": "u2",
+    "attestationDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "expected": {
+    "amount": "3.14",
+    "currency": "PI",
+    "payerId": "u1",
+    "payeeId": "u2"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "pi_payment_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "paymentId": "pi-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "PAYMENT_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "paymentId present",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "status=COMPLETED",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount matches",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "currency matches",
+      "evidence": {}
+    },
+    {
+      "id": "PAYER",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "payer matches",
+      "evidence": {}
+    },
+    {
+      "id": "PAYEE",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "payee matches",
+      "evidence": {}
+    },
+    {
+      "id": "ATTESTATION",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "attestation digest/object present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed. Pi Network evidence is caller-supplied/attested; no live Pi network API or mainnet settlement verification is performed."
+}
+```
+
 ### `coreguard_verify_receipt`
 
 CGCP/1 mapping: verify a receipt record and the audit chain in a file-backed control plane. No external anchor/witness/on-chain verification is performed.
@@ -4752,6 +8011,3285 @@ CGCP/1 mapping: verify a receipt record and the audit chain in a file-backed con
     "brokenAt": null
   },
   "mapping": "coreguard_verify_receipt -> CGCP audit chain verification + receipt lookup in audit report"
+}
+```
+
+### `coreguard_verify_robot_handoff_chain`
+
+Verify a robot task handoff chain for a single task id, continuity, time order and digest linkage. No robot telemetry source is contacted.
+
+**Required:** `chain` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `chain` | array of `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Handoff links and optional expectations.",
+  "additionalProperties": true,
+  "properties": {
+    "chain": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "chain"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "chain": [
+    {
+      "taskId": "task-1",
+      "fromRobot": "robot-1",
+      "toRobot": "robot-2",
+      "atSeconds": "1794657600",
+      "digest": "sha256:2929292929292929292929292929292929292929292929292929292929292929"
+    },
+    {
+      "taskId": "task-1",
+      "fromRobot": "robot-2",
+      "toRobot": "robot-3",
+      "atSeconds": "1794657601",
+      "previousDigest": "sha256:2929292929292929292929292929292929292929292929292929292929292929",
+      "digest": "sha256:3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a"
+    }
+  ],
+  "expected": {
+    "taskId": "task-1"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_robot_handoff_chain",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "taskId": "task-1",
+  "handoffs": 2,
+  "digest": "sha256:051629093408b5b372c2bbc2a125c1ac55654835781aafb76b7b54313cae9569",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LINKS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "2 handoff links",
+      "evidence": {}
+    },
+    {
+      "id": "TASK_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "task ids: task-1",
+      "evidence": {}
+    },
+    {
+      "id": "CONTINUOUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "each toRobot becomes the next fromRobot",
+      "evidence": {}
+    },
+    {
+      "id": "TIME_ORDER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "handoffs are time-ordered with parseable atSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "DIGESTS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "every link carries a sha256 digest",
+      "evidence": {}
+    },
+    {
+      "id": "DIGEST_CHAIN",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "each link cites a valid previous sha256 digest",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_robot_mission_evidence`
+
+Verify robot/agent mission execution evidence against a mission receipt. Offline evidence check.
+
+**Required:** `receipt`, `evidence` · **Optional:** `receiptDigest`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `receipt` | `object` | **required** | — |  |
+| `evidence` | `object` | **required** | — |  |
+| `receiptDigest` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Mission receipt and execution evidence.",
+  "additionalProperties": true,
+  "properties": {
+    "receipt": {
+      "type": "object"
+    },
+    "evidence": {
+      "type": "object"
+    },
+    "receiptDigest": {
+      "type": "string"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "receipt",
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "receipt": {
+    "spec": "CG-W4/1",
+    "type": "robot_mission_receipt",
+    "mission": {
+      "missionId": "m-1",
+      "robotId": "r-1",
+      "zoneId": "zone-a",
+      "maxSpendMinor": "500",
+      "startAtSeconds": "1794657600",
+      "endAtSeconds": "1794661200"
+    },
+    "policyDigest": "sha256:31fbfc0bc02f710bcf1dfe5f854f75fc104635304dbd69fad7bf9e194aafc651",
+    "createdAtSeconds": "1794657600"
+  },
+  "evidence": {
+    "missionId": "m-1",
+    "robotId": "r-1",
+    "zoneId": "zone-a",
+    "spendMinor": "100",
+    "status": "COMPLETED"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "robot_mission_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "missionId": "m-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "RECEIPT_DIGEST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "receipt digest matches when provided",
+      "evidence": {}
+    },
+    {
+      "id": "MISSION_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "missionId matches",
+      "evidence": {}
+    },
+    {
+      "id": "ROBOT_ID",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "robotId matches",
+      "evidence": {}
+    },
+    {
+      "id": "ZONE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "zone matches",
+      "evidence": {}
+    },
+    {
+      "id": "SPEND",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "spend within mission budget",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "status=COMPLETED",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_sanctions_list_version`
+
+Check a caller-supplied sanctions-list version stamp against a pinned policy minimum and freshness window. No list is downloaded.
+
+**Required:** `evidence`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "List stamp, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "listName": "sdn",
+    "listVersion": "20261120",
+    "publishedAtSeconds": "1794657590",
+    "digest": "sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+  },
+  "policy": {
+    "requiredListName": "sdn",
+    "minVersion": "20261101",
+    "maxAgeSeconds": "3600"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_sanctions_list_version",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "listName": "sdn",
+  "listVersion": "20261120",
+  "fresh": true,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "LIST_NAME",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "list name matches policy",
+      "evidence": {}
+    },
+    {
+      "id": "VERSION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "listVersion 20261120 >= 20261101",
+      "evidence": {}
+    },
+    {
+      "id": "FRESH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "list snapshot is fresh at pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "DIGEST",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "list digest is a sha256 digest string",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. No sanctions list is downloaded or screened; this checks a caller-supplied version stamp only."
+}
+```
+
+### `coreguard_verify_stablecoin_reserve_evidence`
+
+Assess caller-supplied stablecoin reserve/attestation evidence for freshness and reserve ratio policy. No issuer API call; evidence only.
+
+**Required:** `evidence`, `policy`, `nowSeconds` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `policy` | `object` | **required** | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Reserve evidence, policy, pinned time.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "policy",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "issuer": "issuer",
+    "asset": "USDC",
+    "asOfSeconds": "1794657540",
+    "reserveRatioPct": 100,
+    "attestationDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "policy": {
+    "maxAgeSeconds": "3600",
+    "minReserveRatioPct": 100
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "stablecoin_reserve_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "asset": "USDC",
+  "reserveRatioPct": 100,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "ISSUER",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "issuer present",
+      "evidence": {}
+    },
+    {
+      "id": "ASSET",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "asset present",
+      "evidence": {}
+    },
+    {
+      "id": "FRESH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "attestation fresh",
+      "evidence": {}
+    },
+    {
+      "id": "RATIO",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "reserve ratio meets policy",
+      "evidence": {}
+    },
+    {
+      "id": "DIGEST",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "attestation digest/object present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_asset_allowlist`
+
+Check a Stellar asset (code + issuer) against an allowlist and flag confusable/homoglyph codes that imitate an allowed asset. Offline.
+
+**Required:** `asset`, `allowlist` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `asset` | `object` | **required** | — | Asset reference: native XLM, or a code plus issuer. |
+| `allowlist` | array of `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Asset, allowlist and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "asset": {
+      "type": "object",
+      "description": "Asset reference: native XLM, or a code plus issuer.",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string"
+        }
+      }
+    },
+    "allowlist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "Asset reference: native XLM, or a code plus issuer.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "asset",
+    "allowlist"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "asset": {
+    "code": "USDC",
+    "issuer": "GISSUER"
+  },
+  "allowlist": [
+    {
+      "code": "USDC",
+      "issuer": "GISSUER"
+    },
+    {
+      "code": "native"
+    }
+  ],
+  "policy": {
+    "requireIssuerAllowlist": true
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_asset_allowlist",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "asset": {
+    "code": "USDC",
+    "issuer": "GISSUER"
+  },
+  "matched": true,
+  "confusableWith": [],
+  "assetDigest": "sha256:e543ad78cb6c83b3040db9dc59425a5bf4264f25f984f2be676980d705bf3f68",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "CODE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "code=USDC",
+      "evidence": {}
+    },
+    {
+      "id": "ISSUER",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "non-native asset carries an issuer",
+      "evidence": {}
+    },
+    {
+      "id": "ALLOWLIST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "2 allowed asset(s)",
+      "evidence": {}
+    },
+    {
+      "id": "EXACT_MATCH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "asset code and issuer match an allowlist entry exactly",
+      "evidence": {}
+    },
+    {
+      "id": "NATIVE_POLICY",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "native asset allowed when the policy permits it",
+      "evidence": {}
+    },
+    {
+      "id": "ISSUER_ALLOWLIST",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "issuer is explicitly allowed",
+      "evidence": {}
+    },
+    {
+      "id": "NO_CONFUSABLE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "confusable with allowed codes: none",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_claimable_balance`
+
+Verify caller-supplied Stellar claimable-balance terms (claimants, predicate window, amount, asset, sponsor) against expectations at a pinned time. No Horizon call.
+
+**Required:** `balance`, `nowSeconds` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `balance` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Claimable balance and expectations.",
+  "additionalProperties": true,
+  "properties": {
+    "balance": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "balance",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "balance": {
+    "balanceId": "BAL1",
+    "assetCode": "USDC",
+    "amount": "25.00",
+    "sponsor": "GSPONSOR",
+    "claimants": [
+      {
+        "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "predicate": {
+          "notBeforeAbsoluteTime": "1794657590",
+          "notAfterAbsoluteTime": "1794658200"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "amount": "25.00",
+    "assetCode": "USDC"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_claimable_balance",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "balanceId": "BAL1",
+  "claimants": [
+    "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+  ],
+  "claimable": true,
+  "balanceDigest": "sha256:508cc2ec7917d95a422398c8d2f518ceaab583f7243eb423d99fb5fbf97b8260",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "BALANCE_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "balanceId present",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount=25.00",
+      "evidence": {}
+    },
+    {
+      "id": "ASSET",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "asset=USDC",
+      "evidence": {}
+    },
+    {
+      "id": "CLAIMANT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "expected claimant is present",
+      "evidence": {}
+    },
+    {
+      "id": "PREDICATE_FROM",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "absolute not-before has been reached",
+      "evidence": {}
+    },
+    {
+      "id": "PREDICATE_TO",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "absolute not-after has not passed at the pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "SPONSOR",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "sponsor matches when expected",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_dex_path`
+
+Verify a caller-supplied Stellar DEX path payment against a quote and a slippage bound, naming hop count and effective basis points. No DEX call.
+
+**Required:** `pathPayment` · **Optional:** `quote`, `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `pathPayment` | `object` | **required** | — |  |
+| `quote` | `object` | optional | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Path payment, quote and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "pathPayment": {
+      "type": "object"
+    },
+    "quote": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "pathPayment"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "pathPayment": {
+    "mode": "strict_send",
+    "sendAsset": "USDC",
+    "sendAmount": "100",
+    "destAsset": "XLM",
+    "destAmount": "99",
+    "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    "path": [
+      "XLM"
+    ]
+  },
+  "quote": {
+    "destAmount": "100"
+  },
+  "policy": {
+    "maxSlippageBps": 100
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_dex_path",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "mode": "strict_send",
+  "slippageBps": 100,
+  "pathLength": 1,
+  "pathDigest": "sha256:aff3cf331934a5579dd18934402ab8d1a91def77fa17893bb475b38355b7e427",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MODE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "mode=strict_send",
+      "evidence": {}
+    },
+    {
+      "id": "SEND_ASSET",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "send asset present",
+      "evidence": {}
+    },
+    {
+      "id": "DEST_ASSET",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "destination asset present",
+      "evidence": {}
+    },
+    {
+      "id": "DESTINATION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "destination account present",
+      "evidence": {}
+    },
+    {
+      "id": "PATH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "1 hop(s)",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNTS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "send and destination amounts parseable",
+      "evidence": {}
+    },
+    {
+      "id": "SLIPPAGE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "slippage 100bps within 100bps",
+      "evidence": {}
+    },
+    {
+      "id": "SEND_MAX",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "sendMax is not below the send amount",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_memo_binding`
+
+Bind a Stellar envelope memo (text/id/hash/return) to the approved invoice or receipt value, detecting type confusion and prefix drift. No chain call.
+
+**Required:** `memo`, `expected` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `memo` | `object` | **required** | — |  |
+| `expected` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Memo and the approved binding.",
+  "additionalProperties": true,
+  "properties": {
+    "memo": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "memo",
+    "expected"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "memo": {
+    "type": "text",
+    "value": "cg-invoice-42"
+  },
+  "expected": {
+    "type": "text",
+    "value": "cg-invoice-42",
+    "prefix": "cg-"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_memo_binding",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "memo": {
+    "type": "TEXT",
+    "valueDigest": "sha256:347f6704953f21203e48750acaf44f7406da40ce1effcc40785fdbd5c6f14678"
+  },
+  "memoDigest": "sha256:427a8e327417ed67924644ced15baca0d195a6e90cea7ef6f87460c4e619a94d",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MEMO_PRESENT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "memo value present",
+      "evidence": {}
+    },
+    {
+      "id": "TYPE_VALID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "type=TEXT",
+      "evidence": {}
+    },
+    {
+      "id": "TYPE_MATCH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "expected type TEXT",
+      "evidence": {}
+    },
+    {
+      "id": "VALUE_MATCH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "memo value matches the approved binding",
+      "evidence": {}
+    },
+    {
+      "id": "PREFIX",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "prefix cg-",
+      "evidence": {}
+    },
+    {
+      "id": "HASH_SHAPE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "HASH memo is 64 hex characters",
+      "evidence": {}
+    },
+    {
+      "id": "ID_RANGE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "ID memo is an unsigned 64-bit integer",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or complianc
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_multisig_thresholds`
+
+Check whether the supplied signer weights can reach the declared low/medium/high Stellar multisig threshold. Offline arithmetic; no network.
+
+**Required:** `evidence` · **Optional:** `level`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `level` | `LOW` \| `MEDIUM` \| `HIGH` \| `low` \| `medium` \| `high` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Present signers, weights and thresholds.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "presentSigners": [
+      {
+        "key": "GA",
+        "weight": "2"
+      },
+      {
+        "key": "GB",
+        "weight": "2"
+      }
+    ],
+    "thresholds": {
+      "low": "1",
+      "medium": "2",
+      "high": "3"
+    }
+  },
+  "level": "HIGH"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_multisig_thresholds",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "level": "HIGH",
+  "requiredWeight": "3",
+  "presentWeight": "4",
+  "presentSigners": [
+    "GA",
+    "GB"
+  ],
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "SIGNERS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "2 present signer(s)",
+      "evidence": {}
+    },
+    {
+      "id": "WEIGHTS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "every present signer has a positive weight",
+      "evidence": {}
+    },
+    {
+      "id": "THRESHOLD_DECLARED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "HIGH threshold declared",
+      "evidence": {}
+    },
+    {
+      "id": "THRESHOLD_MET",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "weight 4 >= threshold 3",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_operation_set`
+
+Compare an approved Stellar operation set with the executed one and name count, order, type, destination, asset, amount and memo drift. No chain call.
+
+**Required:** `approved`, `executed` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `approved` | array of `object` | **required** | — |  |
+| `executed` | array of `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Approved and executed operation lists.",
+  "additionalProperties": true,
+  "properties": {
+    "approved": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "executed": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "approved",
+    "executed"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "approved": [
+    {
+      "type": "payment",
+      "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "asset": "USDC",
+      "amount": "10.00",
+      "memo": "cg-1"
+    }
+  ],
+  "executed": [
+    {
+      "type": "payment",
+      "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "asset": "USDC",
+      "amount": "10.00",
+      "memo": "cg-1"
+    }
+  ]
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_operation_set",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "drift": [],
+  "approvedDigest": "sha256:f2c01d303da0af0fbe5c07770892c76c96a540f9280a8370188d75d3439e0c23",
+  "executedDigest": "sha256:f2c01d303da0af0fbe5c07770892c76c96a540f9280a8370188d75d3439e0c23",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "APPROVED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "1 approved operation(s)",
+      "evidence": {}
+    },
+    {
+      "id": "EXECUTED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "1 executed operation(s)",
+      "evidence": {}
+    },
+    {
+      "id": "NO_DRIFT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "0 drift(s)",
+      "evidence": {}
+    },
+    {
+      "id": "ORDER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "operation order is compared positionally",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_path_payment`
+
+Verify caller-supplied Stellar path-payment evidence for status, assets, amounts, destination and path digest. No Horizon call.
+
+**Required:** `evidence` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Path-payment evidence and optional expectations.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "txHash": "stellar-tx-1",
+    "status": "SUCCESS",
+    "sourceAsset": "USDC",
+    "destAsset": "XLM",
+    "sendAmount": "100.00",
+    "destAmount": "320.00",
+    "destination": "GDEST",
+    "path": [
+      "USDC",
+      "XLM"
+    ]
+  },
+  "expected": {
+    "destination": "GDEST"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_path_payment",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "txHash": "stellar-tx-1",
+  "pathLength": 2,
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "TX_HASH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "txHash present",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "status=SUCCESS",
+      "evidence": {}
+    },
+    {
+      "id": "SOURCE_ASSET",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "source asset matches",
+      "evidence": {}
+    },
+    {
+      "id": "DEST_ASSET",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "destination asset matches",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNTS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "send and destination amounts parseable",
+      "evidence": {}
+    },
+    {
+      "id": "DESTINATION",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "destination account matches",
+      "evidence": {}
+    },
+    {
+      "id": "PATH_DIGEST",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "path digest or path assets present",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. No Stellar Horizon or network call is made; the path is a caller-supplied packet."
+}
+```
+
+### `coreguard_verify_stellar_sac_allowance`
+
+Verify Stellar Asset Contract allowance evidence (owner, spender, amount, expiration ledger) against policy. No contract call; no allowance is created.
+
+**Required:** `evidence`, `currentLedger` · **Optional:** `expected`, `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `currentLedger` | `string` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "SAC allowance evidence and pinned ledger.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "currentLedger": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "currentLedger"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "contractId": "CUSDC",
+    "from": "GOWNER",
+    "spender": "GSPENDER",
+    "amount": "500",
+    "expirationLedger": "900"
+  },
+  "expected": {
+    "maxAmount": "1000"
+  },
+  "currentLedger": "800",
+  "policy": {
+    "allowedSpenders": [
+      "GSPENDER"
+    ]
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_sac_allowance",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "contractId": "CUSDC",
+  "spender": "GSPENDER",
+  "allowanceDigest": "sha256:758647a4d13fabcbaa71bf4ff1c23f8a7699ba510b1fc6a8742d307a0a6eac1d",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "CONTRACT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "SAC contractId present",
+      "evidence": {}
+    },
+    {
+      "id": "FROM",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "owner account present",
+      "evidence": {}
+    },
+    {
+      "id": "SPENDER",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "spender present",
+      "evidence": {}
+    },
+    {
+      "id": "SPENDER_ALLOWED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "spender is on the policy allowlist",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount=500 max=1000",
+      "evidence": {}
+    },
+    {
+      "id": "EXPIRATION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "allowance has not expired at the pinned ledger",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_sep10_challenge`
+
+Verify SEP-10 challenge evidence (home domain, web-auth domain, server key, nonce, network passphrase, time bounds) at a pinned time. No anchor call.
+
+**Required:** `challenge`, `nowSeconds` · **Optional:** `expected`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `challenge` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Challenge evidence and expectations.",
+  "additionalProperties": true,
+  "properties": {
+    "challenge": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "challenge",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "challenge": {
+    "homeDomain": "anchor.example",
+    "webAuthDomain": "anchor.example",
+    "serverSigningKey": "GSEP10",
+    "nonce": "nonce-123",
+    "networkPassphrase": "testnet",
+    "clientDomain": "agent.example",
+    "timeBounds": {
+      "minTime": "1794657590",
+      "maxTime": "1794657900"
+    },
+    "operations": [
+      {
+        "type": "manage_data",
+        "name": "nonce-123"
+      }
+    ]
+  },
+  "expected": {
+    "homeDomain": "anchor.example",
+    "webAuthDomain": "anchor.example",
+    "serverSigningKey": "GSEP10",
+    "networkPassphrase": "testnet",
+    "clientDomain": "agent.example",
+    "nonce": "nonce-123"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_sep10_challenge",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "homeDomain": "anchor.example",
+  "noncePresent": true,
+  "challengeDigest": "sha256:ffd08611bfee2b0619197a813368dbf46ad4af580df336c49a9d7182b67494f9",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "HOME_DOMAIN",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "homeDomain=anchor.example",
+      "evidence": {}
+    },
+    {
+      "id": "WEB_AUTH_DOMAIN",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "webAuthDomain matches the expected anchor domain",
+      "evidence": {}
+    },
+    {
+      "id": "SERVER_KEY",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "server signing key matches",
+      "evidence": {}
+    },
+    {
+      "id": "NETWORK",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "network passphrase matches the expected network",
+      "evidence": {}
+    },
+    {
+      "id": "NONCE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "challenge carries the expected nonce",
+      "evidence": {}
+    },
+    {
+      "id": "TIME_BOUNDS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "challenge window is valid at the pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "CLIENT_DOMAIN",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "client domain matches when expected",
+      "evidence": {}
+    },
+    {
+      "id": "OPERATIONS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "challenge includes manage-data operations",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wal
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_sep24_anchor_evidence`
+
+Verify SEP-24/SEP-31 anchor transaction evidence (kind, status, amounts, fee, quote expiry, Stellar transaction id) against expectations. No anchor call.
+
+**Required:** `evidence` · **Optional:** `expected`, `nowSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | optional | — |  |
+| `nowSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Anchor transaction evidence and expectations.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "transactionId": "anchor-tx-1",
+    "kind": "deposit",
+    "status": "completed",
+    "assetCode": "USDC",
+    "amountIn": "100",
+    "amountOut": "99.5",
+    "fee": "0.5",
+    "expiresAtSeconds": "1794657660",
+    "stellarTransactionId": "abababababababababababababababababababababababababababababababab"
+  },
+  "expected": {
+    "assetCode": "USDC",
+    "minAmountOut": "99"
+  },
+  "nowSeconds": "1794657600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_sep24_anchor_evidence",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "transactionId": "anchor-tx-1",
+  "kind": "deposit",
+  "anchorStatus": "COMPLETED",
+  "stellarTransactionId": "abababababababababababababababababababababababababababababababab",
+  "evidenceDigest": "sha256:08f0fe6ee3a005672591948e2c4c980bd11d9d9f5deceea958b95d7a1d0f929e",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "TRANSACTION_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "anchor transactionId present",
+      "evidence": {}
+    },
+    {
+      "id": "KIND",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "kind=deposit",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "status=COMPLETED",
+      "evidence": {}
+    },
+    {
+      "id": "FINAL",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "a completed anchor transaction names its Stellar transaction",
+      "evidence": {}
+    },
+    {
+      "id": "ASSET",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "asset=USDC",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNTS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amountIn and amountOut parseable",
+      "evidence": {}
+    },
+    {
+      "id": "MIN_OUT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amountOut 99.5 >= 99",
+      "evidence": {}
+    },
+    {
+      "id": "FEE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "fee 0.5",
+      "evidence": {}
+    },
+    {
+      "id": "QUOTE",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "quote id matches when expected",
+      "evidence": {}
+    },
+    {
+      "id": "EXPIRY",
+      "ok": true,
+      "severity": "HIGH",
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_sequence_guard`
+
+Guard against Stellar replay: verify a submission sequence and transaction hash are unseen, strictly forward and within a policy gap. Offline.
+
+**Required:** `submission` · **Optional:** `seen`, `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `submission` | `object` | **required** | — |  |
+| `seen` | array of `object` | optional | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Submission and previously seen sequences.",
+  "additionalProperties": true,
+  "properties": {
+    "submission": {
+      "type": "object"
+    },
+    "seen": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "submission"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "submission": {
+    "accountId": "GACCOUNT",
+    "sequence": "105",
+    "txHash": "abababababababababababababababababababababababababababababababab"
+  },
+  "seen": [
+    {
+      "sequence": "104",
+      "txHash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    }
+  ],
+  "policy": {
+    "maxGap": "2"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_sequence_guard",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "accountId": "GACCOUNT",
+  "sequence": "105",
+  "duplicate": false,
+  "gap": "1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "ACCOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "accountId present",
+      "evidence": {}
+    },
+    {
+      "id": "SEQUENCE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sequence is a digit string",
+      "evidence": {}
+    },
+    {
+      "id": "TX_HASH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "txHash is 32-byte hex",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_REPLAYED_SEQ",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sequence has not been submitted before",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_REPLAYED_HASH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "tx hash has not been submitted before",
+      "evidence": {}
+    },
+    {
+      "id": "FORWARD_ONLY",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sequence is strictly ahead of the observed maximum",
+      "evidence": {}
+    },
+    {
+      "id": "GAP",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "gap 1 within 2",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_session_key_scope`
+
+Intersect principal, session-key and requested Stellar scopes and name any overreach before an agent action is authorized. Deterministic set arithmetic.
+
+**Required:** `principalScope`, `sessionScope` · **Optional:** `requested`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `principalScope` | array of `string` | **required** | — |  |
+| `sessionScope` | array of `string` | **required** | — |  |
+| `requested` | array of `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Principal, session and requested scopes.",
+  "additionalProperties": true,
+  "properties": {
+    "principalScope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sessionScope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requested": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "principalScope",
+    "sessionScope"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "principalScope": [
+    "pay",
+    "read"
+  ],
+  "sessionScope": [
+    "pay"
+  ],
+  "requested": [
+    "pay"
+  ]
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_session_key_scope",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "intersection": [
+    "pay"
+  ],
+  "sessionOverreach": [],
+  "requestOverreach": [],
+  "scopeDigest": "sha256:b9d79035aa5acaec696f13ea856d153c7d4587456564789290b35159a9e7605a",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "PRINCIPAL_SCOPE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "principal scope is non-empty",
+      "evidence": {}
+    },
+    {
+      "id": "SESSION_SCOPE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "session scope is non-empty",
+      "evidence": {}
+    },
+    {
+      "id": "SESSION_WITHIN_PRINCIPAL",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "session-only scopes: none",
+      "evidence": {}
+    },
+    {
+      "id": "REQUEST_WITHIN_SESSION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "requested outside session: none",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_settlement_evidence`
+
+Verify caller-supplied Stellar settlement evidence against expected payment fields. No Horizon/network call; evidence only.
+
+**Required:** `evidence`, `expected` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Stellar evidence and expected values.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "expected"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "network": "stellar",
+    "txHash": "tx-stellar-1",
+    "status": "SUCCESS",
+    "amount": "100.00",
+    "asset": "USDC",
+    "destination": "GDEST",
+    "memo": "m1"
+  },
+  "expected": {
+    "network": "stellar",
+    "amount": "100.00",
+    "asset": "USDC",
+    "destination": "GDEST",
+    "memo": "m1"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "stellar_settlement_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "txHash": "tx-stellar-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "NETWORK",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "network matches",
+      "evidence": {}
+    },
+    {
+      "id": "TX_HASH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "txHash present",
+      "evidence": {}
+    },
+    {
+      "id": "STATUS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "status=SUCCESS",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount matches",
+      "evidence": {}
+    },
+    {
+      "id": "ASSET",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "asset matches",
+      "evidence": {}
+    },
+    {
+      "id": "DESTINATION",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "destination matches",
+      "evidence": {}
+    },
+    {
+      "id": "MEMO",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "memo matches when expected",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_smart_account_signers`
+
+Verify a caller-supplied Stellar smart-account signer set (weights, thresholds, signer kinds, master weight) against an owner policy. No account state is read.
+
+**Required:** `account` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `account` | `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Account signer configuration and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "account": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "account"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "account": {
+    "accountId": "CACCOUNT",
+    "masterWeight": "0",
+    "thresholds": {
+      "low": "1",
+      "medium": "2",
+      "high": "3"
+    },
+    "signers": [
+      {
+        "key": "GSESSION",
+        "kind": "ed25519",
+        "weight": "3"
+      }
+    ]
+  },
+  "policy": {
+    "requireMasterDisabled": true,
+    "maxSigners": "4",
+    "allowedKinds": [
+      "ed25519",
+      "passkey"
+    ]
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_smart_account_signers",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "accountId": "CACCOUNT",
+  "signerCount": 1,
+  "thresholds": {
+    "low": "1",
+    "medium": "2",
+    "high": "3"
+  },
+  "masterWeight": "0",
+  "signersDigest": "sha256:f516e7f726934c2cea01bb32330911affe592b99850ea67659a98165fefced75",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "ACCOUNT_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "accountId present",
+      "evidence": {}
+    },
+    {
+      "id": "SIGNERS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "1 signer(s), each with a key",
+      "evidence": {}
+    },
+    {
+      "id": "UNIQUE_KEYS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "signer keys are unique",
+      "evidence": {}
+    },
+    {
+      "id": "THRESHOLDS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "low=1 medium=2 high=3",
+      "evidence": {}
+    },
+    {
+      "id": "MAX_SIGNERS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "signer count within policy",
+      "evidence": {}
+    },
+    {
+      "id": "SIGNER_KINDS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "allowed kinds: ED25519, PASSKEY",
+      "evidence": {}
+    },
+    {
+      "id": "MASTER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "masterWeight supplied",
+      "evidence": {}
+    },
+    {
+      "id": "MASTER_DISABLED",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "master key disabled when the policy requires it",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or a
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_soroban_auth_entry`
+
+Verify a caller-supplied Soroban authorization entry (contract, function, args digest, root flag, signature expiration ledger) matches the approved invocation. No Soroban RPC.
+
+**Required:** `entry`, `expected`, `currentLedger` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `entry` | `object` | **required** | — |  |
+| `expected` | `object` | **required** | — |  |
+| `currentLedger` | `string` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Auth entry, approved invocation and pinned ledger.",
+  "additionalProperties": true,
+  "properties": {
+    "entry": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "currentLedger": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "entry",
+    "expected",
+    "currentLedger"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "entry": {
+    "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "functionName": "transfer",
+    "argsDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "signatureExpirationLedger": "200",
+    "rootInvocation": true
+  },
+  "expected": {
+    "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "functionName": "transfer",
+    "argsDigest": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+  },
+  "currentLedger": "150",
+  "policy": {
+    "allowedContracts": [
+      "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    ],
+    "requireRoot": true
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_soroban_auth_entry",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "contractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "functionName": "transfer",
+  "subInvocations": 0,
+  "entryDigest": "sha256:91ce844380af94ce7af6a189aedb7e3fa046204d6d4d65734d0d23168ff1b9e8",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "CONTRACT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "contractId present",
+      "evidence": {}
+    },
+    {
+      "id": "CONTRACT_MATCH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "contract matches the approved invocation",
+      "evidence": {}
+    },
+    {
+      "id": "CONTRACT_ALLOWED",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "contract is on the policy allowlist",
+      "evidence": {}
+    },
+    {
+      "id": "FUNCTION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "function=transfer",
+      "evidence": {}
+    },
+    {
+      "id": "ARGS_DIGEST",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "argument digest matches the approved bytes",
+      "evidence": {}
+    },
+    {
+      "id": "ROOT",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "entry is the root invocation when required",
+      "evidence": {}
+    },
+    {
+      "id": "EXPIRATION",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "signature expiration ledger is in the future",
+      "evidence": {}
+    },
+    {
+      "id": "SUB_INVOCATIONS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "every sub-invocation is named",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Hor
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_sponsored_reserve`
+
+Verify Stellar sponsored-reserve evidence (sponsor allowlist, sponsored account, entry count, reserve ceiling). No account is created or funded.
+
+**Required:** `sponsorship` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `sponsorship` | `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Sponsorship evidence and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "sponsorship": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "sponsorship"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "sponsorship": {
+    "sponsor": "GSPONSOR",
+    "sponsored": "GAGENT",
+    "numEntries": "2",
+    "reserveXlm": "1.0"
+  },
+  "policy": {
+    "allowedSponsors": [
+      "GSPONSOR"
+    ],
+    "maxSponsoredEntries": "4",
+    "maxReserveXlm": "2"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_sponsored_reserve",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "sponsor": "GSPONSOR",
+  "sponsored": "GAGENT",
+  "sponsorshipDigest": "sha256:f03ad15e6ad4bc4fee9112a8b9ffb8fe4f2569061980fa441604fad9d7a7c6bb",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "SPONSOR",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sponsor present",
+      "evidence": {}
+    },
+    {
+      "id": "SPONSORED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sponsored account present",
+      "evidence": {}
+    },
+    {
+      "id": "SEPARATION",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "sponsor and sponsored account differ",
+      "evidence": {}
+    },
+    {
+      "id": "SPONSOR_ALLOWED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "sponsor is on the policy allowlist",
+      "evidence": {}
+    },
+    {
+      "id": "ENTRIES",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "2 entry(ies) within 4",
+      "evidence": {}
+    },
+    {
+      "id": "RESERVE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "reserve 1.0 within 2",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_stellar_submission_evidence`
+
+Verify caller-supplied Stellar submission evidence against a BOUND authorization: envelope bytes, tx hash shape, success, ledger and projected operation. No RPC lookup; VERIFIED means supplied bytes agreed, not settlement finality.
+
+**Required:** `binding`, `evidence` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `binding` | `object` | **required** | — | BOUND binding from coreguard_bind_stellar_authorization. |
+| `evidence` | `object` | **required** | — | Caller-supplied submission evidence packet. |
+| `callerContext` | `object` | optional | — | Optional caller-supplied metadata echoed back; never used as a cryptographic input. |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "binding": {
+      "type": "object",
+      "description": "BOUND binding from coreguard_bind_stellar_authorization."
+    },
+    "evidence": {
+      "type": "object",
+      "description": "Caller-supplied submission evidence packet."
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+    }
+  },
+  "required": [
+    "binding",
+    "evidence"
+  ],
+  "description": "Verify a Stellar submission evidence packet against a binding."
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "binding": {
+    "type": "stellar_binding",
+    "spec": "CG-SG/1",
+    "status": "OK",
+    "statusValue": "BOUND",
+    "boundDigest": "sha256:18739248a3a7d2141e7518f3a9c63fcffe42320d3cfc6a78713f08347487d5f1",
+    "intentDigest": "sha256:ebcaf4ff9b0bdefc52fb51d8ab7321358986bb168751e24126a046c47c0e322f",
+    "envelopeDigest": "sha256:bac07cd7e45eed718c83042ca75f5c523b7f2990dd558cb26ed08883fe973fe2",
+    "observed": {
+      "network": "testnet",
+      "sourceAccount": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "asset": "native",
+      "amount": "5",
+      "memo": "cg-sg-reference",
+      "sequence": "1"
+    },
+    "summary": {
+      "checks": [
+        {
+          "id": "binding:bytes",
+          "ok": true,
+          "detail": "envelopeXdr bytes drifted from the authorization",
+          "evidence": {}
+        },
+        {
+          "id": "binding:projection",
+          "ok": true,
+          "detail": "observed projection drift: none",
+          "evidence": {
+            "drift": []
+          }
+        },
+        {
+          "id": "binding:digest",
+          "ok": true,
+          "detail": "authorization has no valid boundDigest",
+          "evidence": {}
+        }
+      ],
+      "passed": 3,
+      "failed": 0,
+      "breaks": []
+    },
+    "boundary": "CG-SG/1 is deterministic and offline. It binds caller-supplied intent bytes to caller-supplied Stellar XDR envelope bytes and verifies caller-supplied submission evidence; it makes no Stellar RPC, Horizon, Friendbot, wallet, network or external call, never signs or submits, and proves no settlement finality, sanctions clearance, KYC/AML approval, balance, asset truth or safety. VERIFIED ≠ SAFE."
+  },
+  "evidence": {
+    "network": "testnet",
+    "envelopeXdr": "AAAAAgAAAQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+    "txHash": "abababababababababababababababababababababababababababababababab",
+    "successful": true,
+    "ledger": 123456,
+    "resultXdr": "AAAAAAAAAAAAAA==",
+    "operation": {
+      "network": "testnet",
+      "sourceAccount": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "destination": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "asset": "native",
+      "amount": "5",
+      "memo": "cg-sg-reference",
+      "sequence": "1"
+    }
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "stellar_submission",
+  "spec": "CG-SG/1",
+  "status": "OK",
+  "verdict": "VERIFIED",
+  "evidenceDigest": "sha256:7a99b2f7f31dfce849d988c96c6d01eb7f717a232659a3d65abd0300b8af7b36",
+  "boundDigest": "sha256:18739248a3a7d2141e7518f3a9c63fcffe42320d3cfc6a78713f08347487d5f1",
+  "txHash": "abababababababababababababababababababababababababababababababab",
+  "summary": {
+    "checks": [
+      {
+        "id": "submission:bytes",
+        "ok": true,
+        "detail": "submitted envelope bytes drifted from the bound envelope",
+        "evidence": {}
+      },
+      {
+        "id": "submission:txHash",
+        "ok": true,
+        "detail": "txHash must be 64 lowercase hex characters",
+        "evidence": {}
+      },
+      {
+        "id": "submission:success",
+        "ok": true,
+        "detail": "submission evidence does not report success",
+        "evidence": {}
+      },
+      {
+        "id": "submission:ledger",
+        "ok": true,
+        "detail": "ledger must be a positive integer",
+        "evidence": {}
+      },
+      {
+        "id": "submission:network",
+        "ok": true,
+        "detail": "network is required",
+        "evidence": {}
+      },
+      {
+        "id": "submission:resultXdr",
+        "ok": true,
+        "detail": "resultXdr is required",
+        "evidence": {}
+      },
+      {
+        "id": "submission:operation",
+        "ok": true,
+        "detail": "submitted operation drift: none",
+        "evidence": {
+          "drift": []
+        }
+      }
+    ],
+    "passed": 7,
+    "failed": 0,
+    "breaks": []
+  },
+  "boundary": "CG-SG/1 is deterministic and offline. It binds caller-supplied intent bytes to caller-supplied Stellar XDR envelope bytes and verifies caller-supplied submission evidence; it makes no Stellar RPC, Horizon, Friendbot, wallet,
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_time_bounds`
+
+Verify Stellar envelope time bounds and optional ledger bounds against a pinned clock and ledger, including a maximum duration policy. Offline.
+
+**Required:** `timeBounds`, `nowSeconds` · **Optional:** `ledgerBounds`, `currentLedger`, `maxDurationSeconds`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `timeBounds` | `object` | **required** | — |  |
+| `ledgerBounds` | `object` | optional | — |  |
+| `nowSeconds` | `string` | **required** | — |  |
+| `currentLedger` | `string` | optional | — |  |
+| `maxDurationSeconds` | `string` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Time/ledger bounds and pinned values.",
+  "additionalProperties": true,
+  "properties": {
+    "timeBounds": {
+      "type": "object"
+    },
+    "ledgerBounds": {
+      "type": "object"
+    },
+    "nowSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "currentLedger": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "maxDurationSeconds": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "timeBounds",
+    "nowSeconds"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "timeBounds": {
+    "minTime": "1794657590",
+    "maxTime": "1794658200"
+  },
+  "ledgerBounds": {
+    "minLedger": "100",
+    "maxLedger": "200"
+  },
+  "nowSeconds": "1794657600",
+  "currentLedger": "150",
+  "maxDurationSeconds": "3600"
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_time_bounds",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "timeBounds": {
+    "minTime": "1794657590",
+    "maxTime": "1794658200"
+  },
+  "ledgerBounds": {
+    "minLedger": "100",
+    "maxLedger": "200"
+  },
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MIN_TIME",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "minTime parseable",
+      "evidence": {}
+    },
+    {
+      "id": "MAX_TIME",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "maxTime parseable",
+      "evidence": {}
+    },
+    {
+      "id": "ORDERED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "maxTime 1794658200 > minTime 1794657590",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_EXPIRED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "maxTime is in the future at the pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "NOT_BEFORE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "minTime has been reached at the pinned nowSeconds",
+      "evidence": {}
+    },
+    {
+      "id": "DURATION",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "duration within 3600s",
+      "evidence": {}
+    },
+    {
+      "id": "LEDGER_ORDERED",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "maxLedger > minLedger",
+      "evidence": {}
+    },
+    {
+      "id": "LEDGER_WINDOW",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "pinned ledger is inside the declared ledger bounds",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits o
+… (abridged — full object is returned by the server)
+```
+
+### `coreguard_verify_stellar_trustline_policy`
+
+Verify caller-supplied Stellar trustlines can carry the planned spend (limit, authorization, missing lines) before an agent pays. No Horizon call.
+
+**Required:** `trustlines`, `plannedSpend` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `trustlines` | array of `object` | **required** | — |  |
+| `plannedSpend` | array of `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Trustlines, planned spend and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "trustlines": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "plannedSpend": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "trustlines",
+    "plannedSpend"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "trustlines": [
+    {
+      "assetCode": "USDC",
+      "assetIssuer": "GISSUER",
+      "limit": "100.00",
+      "authorized": true
+    }
+  ],
+  "plannedSpend": [
+    {
+      "assetCode": "USDC",
+      "amount": "40.50"
+    }
+  ],
+  "policy": {
+    "requireAuthorized": true
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_stellar_trustline_policy",
+  "spec": "CG-W6/1",
+  "status": "OK",
+  "trustlineCount": 1,
+  "problems": [],
+  "trustlinesDigest": "sha256:82a5bb724fcec163ec0241d890bb02a294dff3c6180028523dbc79fb6f39bb5c",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "TRUSTLINES",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "1 trustline(s)",
+      "evidence": {}
+    },
+    {
+      "id": "LIMITS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "every trustline carries a parseable limit",
+      "evidence": {}
+    },
+    {
+      "id": "PLANNED_SPEND",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "1 planned spend(s)",
+      "evidence": {}
+    },
+    {
+      "id": "COVERAGE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "0 trustline problem(s)",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 6 is deterministic, offline reasoning over caller-supplied Stellar evidence. It does not contact Stellar RPC, Horizon, Soroban, anchors, DEXs, wallets or any network, and it never signs, submits or broadcasts. Outputs are decision and evidence signals only; VERIFIED ≠ SAFE; no settlement finality, asset truth, counterparty honesty, KYC/AML clearance or compliance certification is claimed."
+}
+```
+
+### `coreguard_verify_swift_remittance_evidence`
+
+Verify caller-supplied SWIFT/remittance evidence against expected amount/currency/accounts/reference. Evidence only; no SWIFT network access or settlement finality claim.
+
+**Required:** `evidence`, `expected` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `expected` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Remittance evidence and expected values.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence",
+    "expected"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "messageType": "MT103",
+    "uetr": "uetr-1",
+    "amountMinor": "10000",
+    "currency": "USD",
+    "creditorAccount": "GB00TEST"
+  },
+  "expected": {
+    "amountMinor": "10000",
+    "currency": "USD",
+    "creditorAccount": "GB00TEST"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "swift_remittance_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "reference": "uetr-1",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "MSG_TYPE",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "messageType present",
+      "evidence": {}
+    },
+    {
+      "id": "UETR",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "reference/uetr present",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT_MATCH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amount matches expected",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY_MATCH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "currency matches expected",
+      "evidence": {}
+    },
+    {
+      "id": "CREDITOR_MATCH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "creditor account matches when expected",
+      "evidence": {}
+    },
+    {
+      "id": "DEBTOR_MATCH",
+      "ok": true,
+      "severity": "MEDIUM",
+      "detail": "debtor account matches when expected",
+      "evidence": {}
+    },
+    {
+      "id": "DIGEST",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "digest matches when expected",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed."
 }
 ```
 
@@ -4914,6 +11452,452 @@ Verify caller-supplied telemetry evidence structure/digest and optionally verify
 }
 ```
 
+### `coreguard_verify_token_approval_revocation`
+
+Verify caller-supplied token approval revocation evidence shows a positive previous allowance and a zero current allowance. No broadcast.
+
+**Required:** `evidence` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Allowance revocation evidence packet.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "token": "0x1111111111111111111111111111111111111111",
+    "owner": "0xowner",
+    "spender": "0xspender",
+    "allowanceBefore": "10000",
+    "allowanceAfter": "0",
+    "txHash": "0xabababababababababababababababababababababababababababababababab"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_token_approval_revocation",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "token": "0x1111111111111111111111111111111111111111",
+  "spender": "0xspender",
+  "digest": "sha256:433b99c3a54b196d8c1225316d99e0cb49cabae6067d54b5ef93d5582bc65db8",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "TOKEN",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "token address format",
+      "evidence": {}
+    },
+    {
+      "id": "OWNER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "owner present",
+      "evidence": {}
+    },
+    {
+      "id": "SPENDER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "spender present",
+      "evidence": {}
+    },
+    {
+      "id": "BEFORE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "there was an allowance to revoke",
+      "evidence": {}
+    },
+    {
+      "id": "AFTER_ZERO",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "allowanceAfter=0",
+      "evidence": {}
+    },
+    {
+      "id": "TX_HASH",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "txHash format",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. No transaction is broadcast and no chain state is read; this checks a caller-supplied receipt."
+}
+```
+
+### `coreguard_verify_travel_rule_packet`
+
+Check a caller-supplied travel-rule packet for required originator, beneficiary, VASP and amount fields. No VASP network is contacted.
+
+**Required:** `packet` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `packet` | `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Travel-rule packet and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "packet": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "packet"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "packet": {
+    "packetId": "tr-1",
+    "originatorName": "Alice",
+    "originatorAccount": "ACC-1",
+    "beneficiaryName": "Bob",
+    "beneficiaryAccount": "ACC-2",
+    "originatorVasp": "vasp-a",
+    "beneficiaryVasp": "vasp-b",
+    "amountMinor": "10000",
+    "currency": "USD"
+  },
+  "policy": {
+    "allowedVasps": [
+      "vasp-a",
+      "vasp-b"
+    ]
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_travel_rule_packet",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "packetId": "tr-1",
+  "missingFields": [],
+  "digest": "sha256:bc694eb720b3cd27c825c3527f12fad84585ce4cd01919bdf9c2b2282445de39",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "FIELDS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "missing fields: none",
+      "evidence": {}
+    },
+    {
+      "id": "AMOUNT",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "amountMinor parseable",
+      "evidence": {}
+    },
+    {
+      "id": "CURRENCY",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "currency present",
+      "evidence": {}
+    },
+    {
+      "id": "VASPS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "VASPs allowed when an allowlist is supplied",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. This is packet completeness evidence only; no travel-rule message is sent and no VASP is contacted."
+}
+```
+
+### `coreguard_verify_ubo_evidence`
+
+Verify a caller-supplied beneficial-ownership packet for owner identifiers, percentage sum and disclosure threshold. No registry call.
+
+**Required:** `entity` · **Optional:** `policy`, `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `entity` | `object` | **required** | — |  |
+| `policy` | `object` | optional | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed back in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Entity ownership packet and optional policy.",
+  "additionalProperties": true,
+  "properties": {
+    "entity": {
+      "type": "object"
+    },
+    "policy": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed back in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "entity"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "entity": {
+    "entityId": "entity-1",
+    "owners": [
+      {
+        "ownerId": "owner-1",
+        "pct": 60
+      },
+      {
+        "ownerId": "owner-2",
+        "pct": 40
+      }
+    ]
+  },
+  "policy": {
+    "minDisclosurePct": 25
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "verify_ubo_evidence",
+  "spec": "CG-W5/1",
+  "status": "OK",
+  "entityId": "entity-1",
+  "ownershipSumPct": 100,
+  "disclosedOwners": [
+    "owner-1",
+    "owner-2"
+  ],
+  "digest": "sha256:473680fb6e9bc50ad5eefc5f8650796f8ac4e71a051972990adadad921429987",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "ENTITY_ID",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "entityId present",
+      "evidence": {}
+    },
+    {
+      "id": "OWNERS",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "at least one owner is disclosed",
+      "evidence": {}
+    },
+    {
+      "id": "OWNER_IDS",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "every owner has an ownerId",
+      "evidence": {}
+    },
+    {
+      "id": "PCT_SUM",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "ownership percentages sum to 100",
+      "evidence": {}
+    },
+    {
+      "id": "DISCLOSURE",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "at least one owner at or above 25%",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 5 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar Horizon, Ethereum RPC, Core DAO, DeFi protocols, credit bureaus, regulators, KYC providers or sanctions lists. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, model correctness or compliance certification is claimed. Ownership is a caller-supplied packet; no company registry or beneficial-ownership database is queried."
+}
+```
+
+### `coreguard_verify_web3_signature_evidence`
+
+Verify caller-supplied Web3 signature evidence structure and recovered/claimed signer match. No key custody or onchain call.
+
+**Required:** `evidence` · **Optional:** `callerContext`
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `evidence` | `object` | **required** | — |  |
+| `callerContext` | `object` | optional | — | Optional caller context echoed in response (never a cryptographic input). |
+
+<details><summary>Input schema (from tools/list)</summary>
+
+```json
+{
+  "type": "object",
+  "description": "Signature evidence packet.",
+  "additionalProperties": true,
+  "properties": {
+    "evidence": {
+      "type": "object"
+    },
+    "callerContext": {
+      "type": "object",
+      "description": "Optional caller context echoed in response (never a cryptographic input).",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "evidence"
+  ]
+}
+```
+
+</details>
+
+**Example arguments** (executed against the shipped server, paste as-is):
+
+```json
+{
+  "evidence": {
+    "scheme": "eip191",
+    "messageDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "signature": "0xsig",
+    "claimedSigner": "0xabc",
+    "recoveredSigner": "0xabc"
+  }
+}
+```
+
+**Result of that exact call:**
+
+```json
+{
+  "type": "web3_signature_evidence",
+  "spec": "CG-W4/1",
+  "status": "OK",
+  "claimedSigner": "0xabc",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "id": "SCHEME",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "signature scheme present",
+      "evidence": {}
+    },
+    {
+      "id": "MESSAGE_DIGEST",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "messageDigest present",
+      "evidence": {}
+    },
+    {
+      "id": "SIGNATURE",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "signature present",
+      "evidence": {}
+    },
+    {
+      "id": "CLAIMED_SIGNER",
+      "ok": true,
+      "severity": "HIGH",
+      "detail": "claimedSigner present",
+      "evidence": {}
+    },
+    {
+      "id": "RECOVERED_MATCH",
+      "ok": true,
+      "severity": "CRITICAL",
+      "detail": "recoveredSigner matches claimedSigner",
+      "evidence": {}
+    }
+  ],
+  "failed": [],
+  "critical": [],
+  "boundary": "Wave 4 is deterministic, offline verification over caller-supplied evidence. It does not contact SWIFT, banks, card networks, PI Network, Stellar, Ethereum, Core DAO, DeFi protocols, credit bureaus, or regulators. Outputs are evidence/risk signals only; VERIFIED ≠ SAFE; no settlement finality, sanctions clearance, KYC/AML approval, or compliance certification is claimed. Signature evidence is caller-supplied; no onchain call or key custody is performed."
+}
+```
+
 ### `coreguard_verify_x402_settlement`
 
 Verify caller-supplied x402 settlement evidence against a challenge. No network confirmation performed; evidence-only, fail-closed.
@@ -4988,7 +11972,7 @@ Verify caller-supplied x402 settlement evidence against a challenge. No network 
   "verdict": "VERIFIED",
   "issues": [],
   "challengeDigest": "5938fa55c4987269e3f7419a54771785424cae5f897a0e4d7d5fec38d23df326",
-  "settlementDigest": "5bcb69ba0a034e15c2271469392bacb71045fb36a5c90e2db1e992ef882b3a6f",
+  "settlementDigest": "5bcb69ba0a034e15c2273469392bacb71045fb36a5c90e2db1e992ef882b3a6f",
   "boundary": "deterministic offline verification/planning surface; no payment custody, no broadcast, no network calls; x402 settlement/telemetry/physical completion verified only from caller-supplied evidence; VERIFIED != SAFE. Settlement verified only from caller-supplied evidence; no network confirmation performed."
 }
 ```

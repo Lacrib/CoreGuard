@@ -46,6 +46,9 @@ import {
   parseX402Challenge,
   authorizeX402Payment,
   verifyX402Settlement,
+  settlementEvidenceFromFacilitator,
+  verifyEvmSettlementReceipt,
+  assessLogScanCoverage,
   reconcilePayment,
   meterAgentUsage,
   registerMachine,
@@ -602,9 +605,21 @@ const TOOLS = Object.freeze([
   },
   {
     name: "coreguard_verify_x402_settlement",
-    description: "Verify caller-supplied x402 settlement evidence against a challenge. No network confirmation performed; evidence-only, fail-closed.",
-    inputSchema: { type: "object", properties: { challenge: { type: "object" }, settlement: { type: "object", description: "caller-supplied settlement evidence (network, asset, amount, payTo, txRef, status)" }, ...CALLER_CONTEXT_PROPERTY }, required: ["challenge", "settlement"] },
-    outputSchema: { type: "object", description: "x402 settlement verification from caller-supplied evidence; no network confirmation.", properties: { verdict: { type: "string" }, issues: { type: "array" }, boundary: { type: "string" }, callerContext: { type: "object" } }, additionalProperties: true },
+    description: "Verify caller-supplied x402 settlement evidence against a challenge. Optional receipt/logs are checked on the chain side: token contract, Transfer logs, payTo, amount and caller-supplied chainId. No RPC or network confirmation is performed; evidence-only, fail-closed.",
+    inputSchema: { type: "object", properties: {
+      challenge: { type: "object" },
+      settlement: { type: "object", description: "caller-supplied settlement evidence (network, asset, amount, payTo, txRef, status)" },
+      receipt: { type: "object", description: "optional EVM transaction receipt (status, transactionHash, logs) for the chain-side check" },
+      chainId: { type: ["integer", "string"], description: "chain id from the challenge; required when receipt is supplied and never inferred from the facilitator payload" },
+      tokenAddress: { type: "string", description: "token contract address from the challenge; token identity is never the symbol" },
+      network: { type: "string", description: "optional network selector when the challenge carries several accepts" },
+      facilitatorPayload: { type: "object", description: "optional raw facilitator response, mapped to evidence as a claim only (never verified by its success flag)" },
+      finality: { type: "object", description: "optional {blockNumber, headBlockNumber, minConfirmations}; reorg safety is only assessed when supplied" },
+      logScanControl: { type: "object", description: "optional control-query result {blocks, matches}; an empty log scan without a non-empty control is FALSE_CLEAN" },
+      logScanProvider: { type: "string" },
+      ...CALLER_CONTEXT_PROPERTY },
+      required: ["challenge", "settlement"] },
+    outputSchema: { type: "object", description: "x402 settlement verification from caller-supplied evidence, with optional chain-side receipt and log-scan checks; no network confirmation.", properties: { verdict: { type: "string" }, issues: { type: "array" }, checks: { type: "object" }, boundary: { type: "string" }, callerContext: { type: "object" } }, additionalProperties: true },
   },
   {
     name: "coreguard_reconcile_payment",
@@ -693,6 +708,47 @@ function withCallerContext(value, args) {
   return { value, callerContext: args.callerContext };
 }
 
+/**
+ * verifyX402SettlementWithChain — the MCP tool's composition: the evidence
+ * check stays the verdict, and the optional chain side (receipt Transfer logs,
+ * token contract, caller-supplied chainId, log-scan control) can only add named
+ * issues. A facilitator payload is echoed as a claim and never verifies.
+ */
+function verifyX402SettlementWithChain(args) {
+  const base = verifyX402Settlement(args);
+  const issues = [...base.issues];
+  const checks = {};
+  if (isPlainObject(args.facilitatorPayload)) {
+    checks.facilitatorClaim = settlementEvidenceFromFacilitator({ payload: args.facilitatorPayload });
+  }
+  if (isPlainObject(args.receipt)) {
+    checks.receipt = verifyEvmSettlementReceipt({
+      challenge: args.challenge,
+      receipt: args.receipt,
+      chainId: args.chainId,
+      tokenAddress: args.tokenAddress,
+      network: args.network ?? (isPlainObject(args.settlement) ? args.settlement.network : undefined),
+      finality: isPlainObject(args.finality) ? args.finality : undefined,
+      accept: isPlainObject(args.accept) ? args.accept : undefined,
+    });
+    if (checks.receipt.verdict !== "VERIFIED") issues.push(...checks.receipt.issues);
+  }
+  if (isPlainObject(args.logScanControl)) {
+    checks.logScan = assessLogScanCoverage({ provider: args.logScanProvider, controlQuery: args.logScanControl });
+    if (checks.logScan.verdict === "FALSE_CLEAN") issues.push("LOG_SCAN_FALSE_CLEAN");
+  }
+  const unique = [...new Set(issues)];
+  return {
+    ...base,
+    verdict: unique.length === 0 ? "VERIFIED" : "UNVERIFIED",
+    issues: unique,
+    checks,
+    boundary:
+      base.boundary +
+      " Chain checks read caller-supplied receipt/logs only; no RPC is performed, and a VERIFIED receipt does not prove the chain was consulted.",
+  };
+}
+
 async function callTool(name, args, { consumedSet } = {}) {
   if (!TOOL_NAMES.includes(name)) return failure(ERROR_CODES.UNKNOWN_TOOL, `unknown tool: ${String(name)}`);
   const a = args ?? {};
@@ -758,7 +814,7 @@ async function callTool(name, args, { consumedSet } = {}) {
     }
     if (name === "coreguard_parse_x402_challenge") return success(withCallerContext(parseX402Challenge(a), a));
     if (name === "coreguard_authorize_x402_payment") return success(withCallerContext(authorizeX402Payment(a), a));
-    if (name === "coreguard_verify_x402_settlement") return success(withCallerContext(verifyX402Settlement(a), a));
+    if (name === "coreguard_verify_x402_settlement") return success(withCallerContext(verifyX402SettlementWithChain(a), a));
     if (name === "coreguard_reconcile_payment") return success(withCallerContext(reconcilePayment(a), a));
     if (name === "coreguard_meter_agent_usage") return success(withCallerContext(meterAgentUsage(a), a));
     if (name === "coreguard_register_machine") return success(withCallerContext(registerMachine(a), a));

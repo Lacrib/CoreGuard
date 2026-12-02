@@ -152,6 +152,221 @@ offline against one pin, spends the approval once across processes, and prints
 the rows where the verifier refuses. Exit 0 only if every row lands where the
 report says it should.
 
+## Verifier stack pinning — annex input
+
+A signature check is a fact about one verifier path, not a property of the bytes
+alone: independent implementations can disagree on the same signature (edge-case
+encoding, small-subgroup handling, curve validation). A receipt profile that
+wants third-party disputes to be replayable should therefore be able to say
+*which path* produced the verdict. The shape below is the input we would give an
+annex; it is additive and opt-in, and a receipt that omits it stays verifiable.
+
+- `verification.stack` SHOULD name the algorithm, the canonicalization rule and
+  the verifier implementation **with its version and its edge-semantics
+  configuration** (`{name, version, config?, runtime?}`). A name without a
+  version does not identify a path, and a version without its configuration does
+  not either: the same `@noble/curves 2.4.0` accepts a small-order vector set by
+  default and rejects all of it under `zip215:false`. `runtime` pins the crypto
+  backend for the same reason.
+- `verification.corpus` MAY carry the identifier, the head and the SHA-256 of the
+  data files the verifier was checked against (manifest, vectors, rows), so a
+  third party can replay the same path instead of trusting a prose claim.
+- A profile MUST state the vocabulary for a check: `PASS`, `FAIL`, `ABSENT`
+  (no record exists to check), `NOT_CHECKED` (a path is pinned or a corpus is
+  available but not run), and `DIVERGENT` (two pinned paths disagree on the same
+  bytes). The first four map onto AER-1's outcomes one for one — `PASS` to
+  `verified`, `FAIL` to `verification failed`, `ABSENT` to `absent`, and
+  `NOT_CHECKED` to `not checked`. AER-1's `rejected: unresolvable record` — a
+  record that exists but cannot be resolved into a checkable object — is left
+  **unmapped on purpose**, because the annex vocabulary holds no term for it and
+  folding it into `ABSENT` would merge two facts that the decision layer is
+  built to keep apart. `DIVERGENT` is a finding about the ecosystem, not a named
+  failure of either party.
+- Pinning MUST NOT be read as semantic validity: a signed, verified receipt says
+  the approval→execution binding is intact under that path, not that the order
+  was lawful, correctly priced or honestly executed. `VERIFIED ≠ SAFE`.
+
+### What a corpus head or release move does to a pin
+
+A corpus moves for reasons that have nothing to do with its vectors: a README
+paragraph, a CI file, a tag. If every head move invalidated a pin, the pin would
+be a fact about a hosting provider rather than about bytes. So the pin is
+addressed by its data and its release, not by its head: `pinDigest` covers the
+manifest, vector and row digests plus the release identity — a signed tag or a
+release DOI — and deliberately excludes `head`. Two observations of the same
+bytes at different heads therefore produce the same pin digest, and the refresh
+is an annotation rather than a new pin.
+
+The release is the opposite dimension, and it is why the digest has a second
+input. Two byte-identical observations on either side of a release boundary are
+two different pins: the pin names a version, not only a byte string, and a
+verifier that silently kept the old identity across a release bump would be
+asserting which release it ran when it never looked. A release is written as
+`tag:<id>:signed`, `tag:<id>:unsigned` or `doi:<id>`; the object form
+`{kind, id, signed?}` is accepted too. Tag ids keep their case (a tag name is a
+literal), DOI ids are case-folded (a DOI is case-insensitive), and a DOI is
+never `signed` — it is already an immutable, citable identifier. A declared
+release that cannot be read is `incomparable`, never "no release": folding a
+typo into absence would compare an unreleased pin with a released one and call
+them identical.
+
+The canonical string grows a `release=` line only when a release is declared.
+That is deliberate: a pin minted before this dimension must keep the identity it
+was published with, and rewriting every existing `pinDigest` to announce a
+dimension it never had would be a worse break than the one it prevents. Dropping
+a declared release still changes the relation (`release-changed`), even though
+the digest returns to its pre-release value — the digest is one place the change
+shows, not the only one.
+
+The rule is `CG-CORPUS-PIN/1` (`packages/agent-commerce/corpus-pin.mjs`), and it
+has five answers, not two:
+
+| Relation | What moved | Action | Replay |
+|---|---|---|---|
+| `unchanged` | nothing | none | no |
+| `head-moved-data-identical` | head only; every pinned data digest identical | the pin stands; the new head is appended as a refresh | no |
+| `release-changed` | the release identity only; every pinned byte identical | a new pin version against the new release; the previous pin is retained | no |
+| `data-changed` | at least one pinned data digest, named | a new pin version and fresh replay evidence; the previous pin is retained | yes |
+| `incomparable` | a digest or release is missing or malformed | a pin must be established; this is never a pass | no |
+
+`data-changed` outranks `release-changed` when both move: identical bytes are
+the weaker claim, and a pin that needs a replay should ask for one.
+
+The same rule is a command (`scripts/corpus-pin.mjs`, with `--pinned` and
+`--observed` taking either corpus record, and `--release` stamping the observed
+record with a release the file does not carry) whose exit code is the verdict: 0
+for a standing pin, 1 when the data or the release moved, 2 when the two records
+cannot be compared. A missing digest or an unreadable release exits 2 rather
+than passing, because "I could not read the pin" and "the pin did not move" are
+different facts.
+
+The release dimension has a command of its own, so it is checkable without a
+corpus record: `node scripts/corpus-release.mjs --release tag:v1.2.3:signed`
+prints the canonical identity and exits 2 when the declaration cannot be read,
+and `--pinned … --observed …` answers whether the release moved (0 same, 1 new
+identity, 2 unreadable). The rules are `parseCorpusRelease` and
+`compareCorpusRelease` in the same module; the commands are thin, and everything
+that decides is a tested function.
+
+### Anchoring the kit a corpus replays
+
+A corpus that replays someone else's kit has a provenance question the head
+cannot answer: which version of the kit were these rows produced against? That
+belongs to the kit, not to the corpus, so it is stated beside the pin instead of
+inside its digest.
+
+For the kit in the SEP #329 thread the anchor is Zenodo record 24513883 — kit
+v1.6.1, version DOI `10.5281/zenodo.24513883`, concept DOI
+`10.5281/zenodo.23677114`. Read live from the record: it publishes exactly one
+digest, the AER-1 **evaluated-set** digest
+`sha256:4ea44dc07125a6f9b7fa472450a30fb56265771cfe87b1772a02b03d1fc166f2`, in
+its description and as `evaluated_set_digest` in its `corpus.json`. It carries
+none of the divergence corpus's files — its files are `conformance.py`,
+`conformance.js` and the kit's own `corpus.json` — so no pin digest can be
+recomputed from it. The DOI anchors the kit the corpus replays, not the corpus
+itself, and the annex says so rather than implying more.
+
+The anchor is compared as values, like everything else here: the pin states the
+DOI, the record it expects, and that record's published digest; the caller
+resolves the DOI; the module never fetches. Three relations, reported beside the
+pin rather than folded into it:
+
+| Relation | Meaning | Forces a replay |
+|---|---|---|
+| `anchor-matches` | the resolved record is the stated record and version, and the digest it carries is the stated one | no |
+| `anchor-stale` | the DOI resolves to a different record or version, or the digest it carries differs | no — no byte moved |
+| `anchor-unresolvable` | no anchor on the pin, an unreadable anchor, or a resolution that returned nothing | no |
+
+A stale anchor never becomes `data-changed` and never demands a replay: the
+bytes did not move, so the honest report is that the provenance statement is out
+of date, not that the evidence changed. The five tests that hold this are
+`test/integrations/second-dimension.test.mjs`, written by Zambo against the
+comparator before the dimension existed.
+
+The anchor question also runs from a shell, without a corpus record:
+`node scripts/corpus-pin.mjs --anchor <anchor.json|inline-json> --resolved
+<record.json|inline-json>` prints the relation and exits 0 on `anchor-matches`,
+1 on `anchor-stale`, 2 on `anchor-unresolvable`. The stale code is 1 and not 2
+on purpose: the values were read, they disagree with the pin, and that is a
+freshness signal someone can act on — not an unreadable input.
+
+Comparison and publication ask different questions, so the anchor has one
+switch scoped to the second: `--release-anchor` (or `{ anchorGate: true }`). In
+an ordinary compare it is off, and a stale anchor is reported beside a pin that
+still stands at exit 0 — no byte moved, so nothing was repinned. At release the
+pin is about to be published, and a stale anchor would ship a citation naming a
+version it no longer means even with every digest identical; an unresolvable
+anchor would ship a claim nobody observed. There the gate fails the pin:
+the stale state exits 1 with `refresh-anchor`, and the unresolvable one
+exits 2 with `pin-required`. Neither stale nor unresolvable demands a replay,
+because the fix is the citation, not the bytes.
+
+The states keep one name in both contexts — `anchor-stale`,
+`anchor-unresolvable`, `anchor-check-failed` — because the state is the same
+fact whether it is reported at compare time or enforced by the gate; what
+changes at release is the consequence, carried by the exit code and the
+action, not by a second name. A failed resolution call is a third, distinct
+fact: at release it blocks as `anchor-check-failed` (exit 2, `retry-check`),
+so the record says the check never completed instead of blaming the citation
+for the resolver's outage. If there is no readable pinned anchor to resolve,
+the failed check falls through to `anchor-unresolvable`: there was nothing to
+attempt, and the fix is the pin. The gate only applies to a pin that otherwise
+stands: a moved digest stays `data-changed` and is never relabelled as an
+anchor problem.
+
+Stated limit: this reads bytes and declarations, not history. It can say the
+data is identical; it cannot say the observed head descends from the pinned one,
+and it fetches neither. A rewind and a fast-forward compare alike here, which is
+the honest reading of an offline check — the ancestry question belongs to
+whoever holds the history, not to the verifier. For the same reason it compares
+the release a pin claims but does not verify that a tag is signed, or that a DOI
+resolves to these bytes: that needs keys and a network this module never has.
+
+### Citing a corpus
+
+A pin says which bytes a verifier ran. A *citation* is the other half: a claim
+about those bytes made in a document, and it is checkable only if it names four
+things — `corpus`, `algorithm`, `digest`, `scope`. Two corpora in the SEP #329
+thread are hashed under two different rules: whole-file SHA-256 (`sha256-file`),
+and the manifest style — SHA-256 over `path + NUL + per-file sha256 + LF` sorted
+by path (`manifest-path-nul-sha256`). The same corpus under the two rules
+produces two different strings, so a citation that omits the algorithm is a
+string and not evidence, and comparing across the two rules is refused rather
+than converted.
+
+`CG-CITE/1` (`citationVerdict`, same module) returns exactly one relation:
+
+| Relation | Meaning |
+|---|---|
+| `identified` | corpus, algorithm, digest and scope agree |
+| `algorithm-missing` | the citation names no algorithm |
+| `algorithm-unknown` | the algorithm is not one this build compares |
+| `unknown-corpus` | the corpus is not in the registry supplied |
+| `algorithm-mismatch` | the corpus is defined under another rule |
+| `malformed-digest` | not 64 hex characters after normalization |
+| `digest-mismatch` | the registered digest differs |
+| `scope-mismatch` | a scoped digest cited without its scope |
+
+Only `identified` is a pass, and it says the citation identifies its corpus —
+never that the corpus is correct, complete or endorsed. Stated limit: this
+fetches nothing and recomputes nothing; it decides whether a citation names
+something a reader can look up, which is the question a cross-citation gets
+wrong.
+
+The citation rule runs as a command too, so it is checkable without importing a
+module: `node scripts/corpus-pin.mjs --citation <citation.json|inline-json>
+--registry <registry.json>` prints the relation and exits 0 only on
+`identified`, 2 on every refusal. A citation that names another corpus is not
+partially right — it points elsewhere — so there is no partial exit code to
+misread.
+
+That is the whole annex surface we would argue for. A corpus contribution is
+useful only if it keeps the same discipline: fixed bytes, manifest-locked,
+replayable with one command, negatives included, and a version pin, so a
+divergence is reproducible rather than anecdotal. A refresh rule is useful in
+the same way only if it can be run: the tables above are modules with tests, not
+paragraphs a reviewer has to interpret.
+
 ## Boundary
 
 No network in the modules except through injected functions. No private key in

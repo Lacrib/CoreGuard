@@ -1,0 +1,6689 @@
+[
+  {
+    "name": "coreguard_authorize",
+    "description": "Bind a user's approval as a CoreGuard Consent Receipt (CGCR/1): the exact approved order bytes (intent + policy + declared submit payload) committed as an independently re-derivable receipt. nowSeconds must be a pinned unix-seconds string.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "intent": {
+          "type": "object",
+          "description": "CGEP/1 intent (the approved order, incl. merchant/items/total/credentialRef/window)"
+        },
+        "policy": {
+          "type": "object",
+          "description": "CGEP/1 policy (value limit + target/recipient/selector allowlists)"
+        },
+        "declaredTrace": {
+          "type": "object",
+          "description": "the exact submit-order payload the approval covers"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "description": "pinned approval epoch (unix seconds) — never the wall clock",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "intent",
+        "policy",
+        "declaredTrace",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCR/1 consent record with pinned commitments over approved bytes.",
+      "properties": {
+        "spec": {
+          "type": "string",
+          "description": "always CGCR/1"
+        },
+        "receipt": {
+          "type": "object",
+          "description": "pinned receipt commitments and timestamp"
+        },
+        "intent": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "echoed caller context when supplied"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_consent",
+    "description": "Verify a consent record's integrity and binding: recompute every commitment against the record's own approved bytes. Any tampered byte fails closed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "object",
+          "description": "CGCR/1 consent record as returned by coreguard_authorize"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "consent"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Integrity verdict for the record's own bytes; fail-closed on tamper.",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "description": "VERIFIED or INVALID/UNKNOWN — never SAFE"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_execution",
+    "description": "Verify an executed order against a consent record, fail-closed: exact execution -> VERIFIED; any drift -> INVALID with the drifted field named (AGR/1). Single-use consents are consumed by first verified execution (process-local by default; file-backed host store via AC-CS/1 when supplied by caller integration).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "object",
+          "description": "CGCR/1 consent record"
+        },
+        "trace": {
+          "type": "object",
+          "description": "the executed order payload as observed"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "consent",
+        "trace"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Fail-closed execution verdict with AGR/1 risk report and consumption boundary.",
+      "properties": {
+        "spec": {
+          "type": "string",
+          "description": "AC-SDK/1"
+        },
+        "verdict": {
+          "type": "string",
+          "description": "VERIFIED or INVALID"
+        },
+        "risk": {
+          "type": "object"
+        },
+        "consumed": {
+          "type": "boolean"
+        },
+        "consumedLedger": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_risk",
+    "description": "Classify one executed order against one approved authorization with the deterministic AGR/1 taxonomy. Not a probabilistic fraud score; VERIFIED ≠ SAFE.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "intent": {
+          "type": "object",
+          "description": "the approved order"
+        },
+        "policy": {
+          "type": "object",
+          "description": "the committed policy"
+        },
+        "trace": {
+          "type": "object",
+          "description": "the executed order payload"
+        },
+        "consumed": {
+          "type": "boolean",
+          "description": "whether this authorization was already consumed",
+          "default": false
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "intent",
+        "policy",
+        "trace"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Deterministic AGR/1 risk report with classification, named violations, and taxonomy metadata.",
+      "properties": {
+        "classification": {
+          "type": "string"
+        },
+        "violations": {
+          "type": "array"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_inspect_identity",
+    "description": "Inspect CG-ID/1 identity split: recordId (who) vs contentDigest (what), with optional anchor facts and optional comparison to another identity. Offline and deterministic.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "description": "identity issuer"
+        },
+        "scope": {
+          "type": "string",
+          "description": "identity scope"
+        },
+        "subject": {
+          "type": "string",
+          "description": "identity subject"
+        },
+        "contentDigest": {
+          "type": "string",
+          "description": "content digest as 64-char lowercase hex (no 0x prefix)"
+        },
+        "anchor": {
+          "type": "object",
+          "description": "optional anchor reference"
+        },
+        "other": {
+          "type": "object",
+          "description": "optional other identity for comparison"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "issuer",
+        "scope",
+        "subject",
+        "contentDigest"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CG-ID/1 identity view with anchor facts and optional comparison.",
+      "properties": {
+        "identity": {
+          "type": "object"
+        },
+        "anchorFacts": {
+          "type": "object"
+        },
+        "comparison": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_build_attestation",
+    "description": "Build a CGXA/1 offline execution attestation from a consent record and executed trace. No broadcast; no chain/network contact. nowSeconds must be pinned.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "object",
+          "description": "CGCR/1 consent record"
+        },
+        "executedTrace": {
+          "type": "object",
+          "description": "executed trace observed by caller"
+        },
+        "adapterId": {
+          "type": "string",
+          "description": "CGXA adapter id"
+        },
+        "nowSeconds": {
+          "description": "pinned approval epoch (unix seconds) as non-negative integer or digit string — never wall clock",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          ]
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "consent",
+        "executedTrace",
+        "adapterId",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGXA/1 offline attestation payload with attestation record and deterministic attestationId.",
+      "properties": {
+        "attestation": {
+          "type": "object"
+        },
+        "attestationId": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_attestation",
+    "description": "Verify a CGXA/1 attestation against its consent and executed trace. Offline, fail-closed; no chain/network contact.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "attestation": {
+          "type": "object",
+          "description": "CGXA/1 attestation"
+        },
+        "attestationId": {
+          "type": "string",
+          "description": "attestation identifier"
+        },
+        "consent": {
+          "type": "object",
+          "description": "CGCR/1 consent record"
+        },
+        "executedTrace": {
+          "type": "object",
+          "description": "executed trace"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "attestation",
+        "attestationId",
+        "consent",
+        "executedTrace"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGXA/1 attestation verification result with deterministic verdict and boundary-aware details.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_decide_outcome",
+    "description": "Map a verification report to CG-OUT/1 outcome and authorization decision. ABSENT/NOT_CHECKED never render as BLOCK; VERIFIED ≠ SAFE.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "object",
+          "description": "verification report or bridge-compatible report object"
+        },
+        "receiptId": {
+          "type": "string",
+          "description": "optional receipt id for profile reference"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "report"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CG-OUT/1 outcome, authorization decision, and optional profile reference.",
+      "properties": {
+        "outcome": {
+          "type": "object"
+        },
+        "decision": {
+          "type": "object"
+        },
+        "profileReference": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_profile_reference",
+    "description": "Create or parse a CG-OUT/1 profile reference. action='make' requires receiptId; action='parse' requires reference.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "make",
+            "parse"
+          ],
+          "description": "make or parse"
+        },
+        "receiptId": {
+          "type": "string",
+          "description": "receipt id for action=make"
+        },
+        "reference": {
+          "description": "profile reference object/string for action=parse"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CG-OUT/1 profile reference result for make or parse actions with explicit action echo.",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "profileReference": {
+          "type": "object"
+        },
+        "parsed": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_consumption_status",
+    "description": "Check/consume/release a receiptId in a consumption ledger. Default is process-local (this MCP process only). If storePath is supplied (or COREGUARD_CONSUMPTION_STORE is set), uses the AC-CS/1 lock-guarded file store, which is atomic across processes on the same host. Cross-host reconciliation is CG-SPEND/1 merge; on-chain anchoring is NOT_BUILT.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "receiptId": {
+          "type": "string",
+          "description": "receipt/consent identifier key"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "check",
+            "consume",
+            "release"
+          ],
+          "description": "check, consume, or release",
+          "default": "check"
+        },
+        "storePath": {
+          "type": "string",
+          "description": "optional AC-CS/1 file-backed store path for same-host cross-process consumption (default: COREGUARD_CONSUMPTION_STORE)"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "receiptId"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Consumption status with explicit ledger boundary.",
+      "properties": {
+        "receiptId": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "consumed": {
+          "type": "boolean"
+        },
+        "ledger": {
+          "type": "string",
+          "description": "process-local or file-backed (AC-CS/1, cross-process on this host)"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_parse_x402_challenge",
+    "description": "Parse and normalize an x402 payment challenge (HTTP 402 accepts). Offline deterministic validation only; no network contact, no payment execution.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "object",
+          "description": "x402 challenge/402 body with accepts[]"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "challenge"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Parsed x402 challenge with normalized accepts, issues, and boundary; no network call.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "accepts": {
+          "type": "array"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_authorize_x402_payment",
+    "description": "Evaluate an x402 challenge against a local policy and produce an authorization decision. No custody, no broadcast, no payment execution.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object",
+          "description": "policy: maxAmount, allowedNetworks, allowedAssets, allowedPayTo"
+        },
+        "selectedIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "challenge",
+        "policy"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "x402 authorization decision with policy issues and authorizationId; no payment executed.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "authorizationId": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_x402_settlement",
+    "description": "Verify caller-supplied x402 settlement evidence against a challenge. No network confirmation performed; evidence-only, fail-closed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "object"
+        },
+        "settlement": {
+          "type": "object",
+          "description": "caller-supplied settlement evidence (network, asset, amount, payTo, txRef, status)"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "challenge",
+        "settlement"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "x402 settlement verification from caller-supplied evidence; no network confirmation.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_reconcile_payment",
+    "description": "Reconcile authorization, settlement evidence, and receipt. Deterministic evidence check only; no external ledger/custody.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "authorization": {
+          "type": "object"
+        },
+        "challenge": {
+          "type": "object"
+        },
+        "settlement": {
+          "type": "object"
+        },
+        "receipt": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "authorization"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Payment reconciliation verdict across authorization, settlement, and receipt evidence.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_meter_agent_usage",
+    "description": "Deterministically meter agent usage/cost events into an auditable total. No billing custody or external payment.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "currency": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "agentId",
+        "events"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Deterministic agent usage metering totals and event digest; no billing custody.",
+      "properties": {
+        "totalAmount": {
+          "type": "string"
+        },
+        "eventCount": {
+          "type": "integer"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_register_machine",
+    "description": "Create a local machine registration record from a manifest. No external device attestation/TPM trust root verification performed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "machineId": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "object"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "machineId",
+        "manifest"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Local machine registration record; external device attestation not performed.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "registrationId": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_create_machine_task",
+    "description": "Create a deterministic machine task record with terms/price/SLA conditions. No payment custody or physical execution guarantee.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string"
+        },
+        "machineId": {
+          "type": "string"
+        },
+        "terms": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "taskId",
+        "machineId",
+        "terms"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Deterministic machine task record with terms digest and boundary.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "taskDigest": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_telemetry",
+    "description": "Verify caller-supplied telemetry evidence structure/digest and optionally verify Ed25519 signature when trust roots/public keys are supplied. Signature trust/physical-world truth not proven beyond supplied key material.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string"
+        },
+        "telemetry": {
+          "type": "object"
+        },
+        "trust": {
+          "type": "object",
+          "description": "Optional trust roots: { publicKeyPem } or { publicKeys: [{keyId,publicKeyPem}]|{keyId:pem} } or { keyring }"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "taskId",
+        "telemetry"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Telemetry evidence verification result; signature trust/physical truth not proven.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_task_completion",
+    "description": "Verify task completion evidence against task record. Evidence acceptance is not physical-world proof; independent verification required for high-stakes actions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "object"
+        },
+        "completion": {
+          "type": "object"
+        },
+        "telemetryVerification": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "task",
+        "completion"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Task completion evidence verification result; evidence acceptance is not physical proof.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_delegation_chain",
+    "description": "Verify delegation chain structure/continuity and optionally verify Ed25519 signatures when trust roots/public keys are supplied. Verification proves signatures over supplied payloads, not delegator identity beyond supplied key material.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "trust": {
+          "type": "object",
+          "description": "Optional trust roots: { publicKeyPem } or { publicKeys: [{keyId,publicKeyPem}]|{keyId:pem} } or { keyring }"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "chain"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Delegation chain structural verification result; signatures require trusted roots.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_create_intent",
+    "description": "CGCP/1 mapping: create an intent/approval request in a self-hosted file-backed control plane. Not a blockchain receipt and not payment execution.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "intentId": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "policyId": {
+          "type": "string"
+        },
+        "merchant": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "amountMinor": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "requestedBy": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath",
+        "agentId"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCP/1 intent/approval request record with mapping and boundary.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "intent": {
+          "type": "object"
+        },
+        "mapping": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_issue_receipt",
+    "description": "CGCP/1 mapping: record an execution receipt in a self-hosted file-backed control plane. This is a local execution record, not an on-chain proof or external payment receipt.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "receiptId": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "policyId": {
+          "type": "string"
+        },
+        "approvalId": {
+          "type": "string"
+        },
+        "merchant": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "amountMinor": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "txRef": {
+          "type": "string"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath",
+        "agentId"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCP/1 execution receipt record with mapping and boundary.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "receipt": {
+          "type": "object"
+        },
+        "mapping": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_receipt",
+    "description": "CGCP/1 mapping: verify a receipt record and the audit chain in a file-backed control plane. No external anchor/witness/on-chain verification is performed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "receiptId": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCP/1 receipt verification verdict, receipt lookup, and audit chain status.",
+      "properties": {
+        "verdict": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array"
+        },
+        "receiptFound": {
+          "type": "boolean"
+        },
+        "auditChain": {
+          "type": "object"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_check_limits",
+    "description": "CGCP/1 mapping: evaluate policy/limit decision for an agent request in a file-backed control plane. No funds moved and no external IdP/KMS involved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "policyId": {
+          "type": "string"
+        },
+        "merchant": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "amountMinor": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "approvalId": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath",
+        "agentId"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCP/1 policy evaluation decision with mapping and boundary.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "object"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_revoke_consent",
+    "description": "CGCP/1 mapping: revoke an approval, agent, or policy in a file-backed control plane. Local single-host revocation; no distributed propagation, no external IdP lifecycle.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": [
+            "approval",
+            "agent",
+            "policy"
+          ]
+        },
+        "targetId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "decidedBy": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath",
+        "targetType",
+        "targetId"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCP/1 revocation record with mapping and boundary.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "targetType": {
+          "type": "string"
+        },
+        "result": {
+          "type": "object"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_audit_transaction",
+    "description": "CGCP/1 mapping: read and optionally filter the append-only hash-chained audit report from a file-backed control plane. No external audit/audit anchoring.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "txRef": {
+          "type": "string"
+        },
+        "approvalId": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed in structuredContent.callerContext; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CGCP/1 audit report with chain status and optional filters.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "report": {
+          "type": "object"
+        },
+        "mapping": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_compile_policy",
+    "description": "Compile a compact spending spec (limit, merchant/recipient/selector allowlists, currency) into a canonical CGEP/1 policy with a stable digest. Compiling the same spec twice yields the same digest; nothing is stored.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Compact policy spec to compile.",
+      "properties": {
+        "spec": {
+          "type": "object",
+          "description": "policyId, name, maxAmountMinor (decimal string), allowMerchants[], allowRecipients[], allowSelectors[], currency"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "spec"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Canonical CGEP/1 policy plus its digest and rule summary.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_explain_decision",
+    "description": "Evaluate an intent against a policy and explain the verdict rule by rule, including the smallest single change (counterfactual) that clears the first blocking rule. Deterministic, no state written.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Policy and intent to explain.",
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "intent": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "pinned epoch seconds used for expiry checks"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "policy",
+        "intent",
+        "nowSeconds"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Verdict, per-rule checks and a counterfactual.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_simulate_spend",
+    "description": "Dry-run a batch of intents against a policy: allowed/denied per row, blocking rules, totals and counterfactuals. No approval, spend counter or ledger state is written.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Policy plus the batch of intents to simulate.",
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "intents": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "intent objects in CGEP/1 shape"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "policy",
+        "intents",
+        "nowSeconds"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Per-intent verdicts and aggregate totals, marked dryRun.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_diff_policies",
+    "description": "Semantic diff of two CGEP/1 policies by rule id: added, removed, changed rules, value-limit delta, strictness trend, and whether an agent must re-consent.",
+    "inputSchema": {
+      "type": "object",
+      "description": "The two policies to compare.",
+      "properties": {
+        "before": {
+          "type": "object"
+        },
+        "after": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "before",
+        "after"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Rule-level diff with strictness and reconsent flags.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_generate_boundary_cases",
+    "description": "Generate the cases that break naive policy tests: at the limit, one unit below, one above, unlisted target/recipient, closed window, wrong currency — each with the verdict the real rule engine computes.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Policy and a representative intent.",
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "baseIntent": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "policy",
+        "baseIntent",
+        "nowSeconds"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Boundary cases with expected verdicts computed by the server.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_audit_server_manifest",
+    "description": "Audit an MCP server manifest (server.json) before installing it: remote transports, unpinned packages, missing provenance, secret env requests, undeclared distribution. Returns a deterministic risk card.",
+    "inputSchema": {
+      "type": "object",
+      "description": "The MCP server manifest to audit.",
+      "properties": {
+        "manifest": {
+          "type": "object",
+          "description": "the server.json record as published"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "manifest"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Risk level, findings with severities and the manifest digest.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_scan_tool_descriptions",
+    "description": "Scan MCP tool descriptions for hidden-instruction and spoofing payloads: bidi overrides, Unicode tag characters, zero-width and invisible operators, HTML comments, and a fixed imperative phrase list — with offsets.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Tool metadata to scan.",
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "tools from tools/list: name + description"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "tools"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "CLEAN/SUSPICIOUS/DANGEROUS verdict with byte-level findings.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_check_lookalike",
+    "description": "Check a merchant domain or package name for homoglyph, mixed-script and punycode impersonation of a reference: confusable folding, skeleton edit distance and explicit signals.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Candidate string and the reference it claims to be.",
+      "properties": {
+        "candidate": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "candidate",
+        "reference"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "IDENTICAL/LOOKALIKE/DISTINCT verdict with the signals behind it.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_diff_tool_surface",
+    "description": "Diff two tools/list snapshots (before/after an upgrade) to catch rug pulls: added, removed and re-described tools, schema changes, description similarity, severity and whether re-consent is required.",
+    "inputSchema": {
+      "type": "object",
+      "description": "The two tool surfaces.",
+      "properties": {
+        "before": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "before",
+        "after"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Surface diff with severity and requiresReconsent.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_evidence_bundle",
+    "description": "Verify a portable evidence bundle against its own digest and each item's digest: detects edits, dropped items and digest substitution without any network or trust root.",
+    "inputSchema": {
+      "type": "object",
+      "description": "The bundle to verify.",
+      "properties": {
+        "bundle": {
+          "type": "object",
+          "description": "{ spec, digest, items:[{id, body, digest}] }"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "bundle"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "VERIFIED/INVALID with the computed digest and item issues.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_redact_receipt",
+    "description": "Produce a shareable redacted receipt: sensitive fields (credentials, tokens, PAN/card, email, phone, keys) are masked, every redaction is listed, and both the original and redacted digests are returned so a holder can prove it is the same record.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Receipt to redact.",
+      "properties": {
+        "receipt": {
+          "type": "object"
+        },
+        "reveal": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "field names or dotted paths to keep visible"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "receipt"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Redacted copy, redaction manifest and both digests.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_attest_batch",
+    "description": "Commit many receipts with one Merkle root: domain-separated SHA-256 leaves, RFC 6962-style tree, per-item inclusion proof. Publish only the root; each holder keeps a verifiable proof.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Receipts to batch.",
+      "properties": {
+        "receipts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "receipts"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Merkle root, leaf digests and inclusion proofs.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_batch_proof",
+    "description": "Verify a Merkle inclusion proof offline: recompute the root from the leaf digest and the supplied left/right path, and report the exact root mismatch if any.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Leaf, root and proof to verify.",
+      "properties": {
+        "leafDigest": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "proof": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "{ side: left|right, hash }"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "leafDigest",
+        "root",
+        "proof"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "VERIFIED or INVALID with the recomputed root, the issue code and the proof steps used.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_freeze_agent",
+    "description": "Kill switch over a CGCP/1 control plane: revoke the agent, reject every pending approval it holds in one audited operation, and report approved-but-unexecuted approvals as superseded by the revocation. Returns the chain head and every affected id.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Control-plane path and the agent to freeze.",
+      "properties": {
+        "storePath": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "decidedBy": {
+          "type": "string"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "optional pinned epoch seconds; omit to let the local ledger stamp call time"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "storePath",
+        "agentId"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Revocation record, rejected and superseded approval ids, failure count and chain status.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_budget_runway",
+    "description": "Project budget runway from pinned inputs: limit, spend to date, a pinned asOf and a spend window. Straight-line burn, remaining budget, runway seconds/days and the exhaustion epoch — no wall clock, no forecasting model.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Pinned budget inputs.",
+      "properties": {
+        "asOfSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "policyLimitMinor": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "spentMinor": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "windowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "{ atSeconds, amountMinor }"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "asOfSeconds",
+        "policyLimitMinor",
+        "spentMinor",
+        "windowSeconds"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Remaining budget, burn rate, runway and exhaustion epoch.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_detect_spend_anomaly",
+    "description": "Flag unusual spend events with a median/MAD robust score (no training data, no clock): returns the baseline, the threshold for the chosen sensitivity, and each anomaly with its score and direction.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Spend events to scan.",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "{ id, amountMinor, atSeconds }"
+          }
+        },
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Baseline, anomaly list and the score threshold used.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_incident_timeline",
+    "description": "Assemble an incident timeline from a control-plane ledger (storePath or an audit report): sequence-ordered events, detected sequence gaps and audit-chain status. Ordering comes from the ledger, never from arrival time.",
+    "inputSchema": {
+      "type": "object",
+      "description": "An audit report, or a storePath when no report is supplied.",
+      "properties": {
+        "report": {
+          "type": "object"
+        },
+        "storePath": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "report"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Sequence-ordered events, detected sequence gaps and audit-chain status.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_translate_receipt",
+    "description": "Structurally translate a receipt to ACP, x402 or CGCR/1 and list exactly what the target cannot carry. Translation only: nothing is signed, verified or settled.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Receipt and target shape.",
+      "properties": {
+        "receipt": {
+          "type": "object"
+        },
+        "to": {
+          "type": "string",
+          "enum": [
+            "acp",
+            "x402",
+            "cgcr"
+          ]
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "receipt",
+        "to"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Translated object, loss list and source digest.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_emit_test_vectors",
+    "description": "Emit deterministic integration test vectors for an SDK or gateway: baseline allow, amount drift, recipient swap, expired window and at-limit, each with the verdict the real rule engine computes.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Policy and baseline intent.",
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "baseIntent": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "policy",
+        "baseIntent"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Vectors with expected verdicts and how to run them.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_describe_surface",
+    "description": "Return this server's capability card (or a one-line badge): version, transport, protocol, tool count, categories and the standing boundary — the record a directory, catalog or buyer can quote verbatim.",
+    "inputSchema": {
+      "type": "object",
+      "description": "card or badge.",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "card",
+            "badge"
+          ]
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-provided trace/context metadata. Echoed back; never a cryptographic input."
+        }
+      },
+      "required": [
+        "format"
+      ],
+      "additionalProperties": true
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Capability card with the server's own boundary.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_parse_iso20022_payment",
+    "description": "Parse and validate a caller-supplied ISO 20022-like payment message (pain.001/pacs.008/camt.054 etc.) into deterministic checks and a digest. Offline; no SWIFT/bank network access.",
+    "inputSchema": {
+      "type": "object",
+      "description": "ISO 20022-like payment message to parse.",
+      "additionalProperties": true,
+      "properties": {
+        "message": {
+          "type": "object",
+          "description": "ISO20022-like JSON message"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "message"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Parse verdict, normalized fields, digest, checks.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_cross_border_instruction",
+    "description": "Verify a cross-border payment instruction against corridor/currency/amount/cutoff policy. Deterministic policy evidence only; no live compliance or sanctions screening.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Instruction and corridor policy.",
+      "additionalProperties": true,
+      "properties": {
+        "instruction": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "instruction",
+        "policy"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Pass/warn/fail checks for the instruction.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_fx_quote_risk",
+    "description": "Assess FX quote evidence for expiry, spread, provider allowlist, and rate presence at a pinned nowSeconds. Offline; no market data feed.",
+    "inputSchema": {
+      "type": "object",
+      "description": "FX quote, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "quote": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "quote",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "FX quote risk verdict and checks. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_swift_remittance_evidence",
+    "description": "Verify caller-supplied SWIFT/remittance evidence against expected amount/currency/accounts/reference. Evidence only; no SWIFT network access or settlement finality claim.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Remittance evidence and expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "expected"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Evidence match verdict and checks. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_bank_transfer_evidence",
+    "description": "Verify bank transfer evidence against expected instruction fields. Offline evidence check; no bank API call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Bank transfer evidence and expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "expected"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Bank transfer evidence verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_sanctions_screening_evidence",
+    "description": "Assess a caller-supplied sanctions/screening result packet for freshness, provider allowlist, and clear/no-match result. No live sanctions screening; evidence only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Screening evidence, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Screening evidence assessment. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_invoice_match",
+    "description": "Deterministic 3-way style match between invoice and payment evidence (amount, currency, payee, reference).",
+    "inputSchema": {
+      "type": "object",
+      "description": "Invoice and payment evidence.",
+      "additionalProperties": true,
+      "properties": {
+        "invoice": {
+          "type": "object"
+        },
+        "payment": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "invoice",
+        "payment"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Invoice match verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_generate_payment_compliance_packet",
+    "description": "Bundle payment evidence into a redacted, hashed compliance packet for review/export. Local only; no regulatory submission.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Payment and supporting evidence.",
+      "additionalProperties": true,
+      "properties": {
+        "payment": {
+          "type": "object"
+        },
+        "evidence": {
+          "type": "object"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "redactFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "payment"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Redacted compliance packet and digests. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_settlement_evidence",
+    "description": "Verify caller-supplied Stellar settlement evidence against expected payment fields. No Horizon/network call; evidence only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Stellar evidence and expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "expected"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Stellar evidence verification verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_evm_settlement_evidence",
+    "description": "Verify caller-supplied EVM tx/receipt evidence against expected chain, recipient, token, and amount. No RPC call; evidence only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "EVM evidence and expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "expected"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "EVM evidence verification verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_coredao_settlement_evidence",
+    "description": "Verify caller-supplied Core DAO EVM settlement evidence with Core DAO chain-id profile checks. No RPC call; evidence only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Core DAO evidence and optional expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Core DAO evidence verification verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_pi_payment_evidence",
+    "description": "Verify caller-supplied Pi Network payment evidence packet against expected values. Explicit boundary: attested/mock evidence only, no live Pi API/mainnet verification.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Pi payment evidence and expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "expected"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Pi payment evidence verdict with explicit boundary.",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_bridge_risk",
+    "description": "Assess bridge transfer route risk from caller-supplied route/quote/proof/policy data. No bridge API call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Bridge route, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "route": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "route",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Bridge risk verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_defi_position_risk",
+    "description": "Assess DeFi position risk from caller-supplied snapshot (health factor, LTV, oracle age). No onchain/protocol call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Position snapshot, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "position": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "position",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "DeFi position risk verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_web3_signature_evidence",
+    "description": "Verify caller-supplied Web3 signature evidence structure and recovered/claimed signer match. No key custody or onchain call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Signature evidence packet.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Signature evidence verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_stablecoin_reserve_evidence",
+    "description": "Assess caller-supplied stablecoin reserve/attestation evidence for freshness and reserve ratio policy. No issuer API call; evidence only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Reserve evidence, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Reserve evidence verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_create_robot_mission_receipt",
+    "description": "Create a deterministic robot/agent mission receipt binding mission, zone, budget, and time window to a policy digest. Offline; no robot control.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Mission, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "mission": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "mission",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Robot mission receipt and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_robot_mission_evidence",
+    "description": "Verify robot/agent mission execution evidence against a mission receipt. Offline evidence check.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Mission receipt and execution evidence.",
+      "additionalProperties": true,
+      "properties": {
+        "receipt": {
+          "type": "object"
+        },
+        "evidence": {
+          "type": "object"
+        },
+        "receiptDigest": {
+          "type": "string"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "receipt",
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Mission evidence verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_machine_sla",
+    "description": "Assess machine/agent SLA from caller-supplied downtime/events against policy thresholds. Deterministic, offline.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Events and SLA policy.",
+      "additionalProperties": true,
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "events"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "SLA assessment verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_loan_application",
+    "description": "Assess loan application risk from caller-supplied financial fields and policy (DTI, amount, tenor). No credit bureau/bank/regulatory decision.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Loan application and policy.",
+      "additionalProperties": true,
+      "properties": {
+        "application": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "application",
+        "policy"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Loan application risk assessment. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_collateral_packet",
+    "description": "Verify collateral evidence packet for valuation, expiry, owner, and evidence digest presence. No registry/custody verification.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Collateral packet, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "collateral": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "collateral",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Collateral packet verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_assess_credit_line_utilization",
+    "description": "Assess credit line utilization against a max utilization threshold. Deterministic arithmetic only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Credit line with limitMinor/usedMinor.",
+      "additionalProperties": true,
+      "properties": {
+        "line": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "line"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Utilization assessment. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_escrow_milestone",
+    "description": "Verify escrow milestone release conditions: approvals, evidence, and release amount within remaining escrow. No custody/broadcast.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Escrow state and milestone evidence.",
+      "additionalProperties": true,
+      "properties": {
+        "escrow": {
+          "type": "object"
+        },
+        "milestone": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "escrow",
+        "milestone"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Escrow milestone verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_create_incident_war_room",
+    "description": "Create a deterministic incident war-room packet from incident metadata, events, and actions. Local evidence packaging only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Incident metadata, events, actions.",
+      "additionalProperties": true,
+      "properties": {
+        "incident": {
+          "type": "object"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "incident"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Incident war-room packet and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_canonicalize_payment_instruction",
+    "description": "Normalize a caller-supplied payment instruction into a canonical, digest-bound object ready for approval. Offline; no bank or rail contact.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Payment instruction to canonicalize.",
+      "additionalProperties": true,
+      "properties": {
+        "instruction": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "instruction"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Canonical instruction, digest and checks.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_payment_authorization_chain",
+    "description": "Verify a caller-supplied delegation chain for continuity, scoped authority, expiry and signature markers at a pinned time. No IdP call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Delegation links and pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "chain"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Authorization chain verdict with scope intersection.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_kyc_evidence",
+    "description": "Check a caller-supplied KYC evidence packet for freshness, required documents and provider allowlist. No live KYC or identity-provider call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "KYC evidence, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "KYC evidence verdict with explicit boundary.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_ubo_evidence",
+    "description": "Verify a caller-supplied beneficial-ownership packet for owner identifiers, percentage sum and disclosure threshold. No registry call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Entity ownership packet and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "entity": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "entity"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Ownership packet verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_travel_rule_packet",
+    "description": "Check a caller-supplied travel-rule packet for required originator, beneficiary, VASP and amount fields. No VASP network is contacted.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Travel-rule packet and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "packet": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "packet"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Travel-rule packet completeness verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_aml_alert_disposition",
+    "description": "Verify a caller-supplied AML alert disposition for reviewer, rationale, sequence and case id. No alert is generated or reported.",
+    "inputSchema": {
+      "type": "object",
+      "description": "AML alert disposition packet.",
+      "additionalProperties": true,
+      "properties": {
+        "alert": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "alert"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "AML disposition verdict with explicit boundary.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_sanctions_list_version",
+    "description": "Check a caller-supplied sanctions-list version stamp against a pinned policy minimum and freshness window. No list is downloaded.",
+    "inputSchema": {
+      "type": "object",
+      "description": "List stamp, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "policy",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "List-version assessment and checks. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_fx_rate_lock",
+    "description": "Verify a caller-supplied FX rate lock against an expected intent amount and a pinned expiry. No market-data feed is used.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Rate lock, optional expected values, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "lock": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "lock",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Rate-lock verdict with expiry state. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_reconcile_multi_ledger",
+    "description": "Reconcile caller-supplied ledger sources against an expected amount/currency and emit named breaks. No ledger API is contacted.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Ledger sources and expected values.",
+      "additionalProperties": true,
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "sources"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Reconciliation verdict with explicit breaks.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_camt054_notification",
+    "description": "Parse and validate a caller-supplied camt.054-like credit notification with entries and balance. No bank statement API is contacted.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Camt.054-like notification and optional expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "notification": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "notification"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Notification verdict, entry count and digest.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_mt103_fields",
+    "description": "Validate mandatory fields and the 32A date/currency/amount shape in a caller-supplied MT103-like field map. No SWIFT access.",
+    "inputSchema": {
+      "type": "object",
+      "description": "MT103-like field map.",
+      "additionalProperties": true,
+      "properties": {
+        "fields": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "fields"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Present/missing tags and parsed 32A field.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_beneficiary_change",
+    "description": "Detect beneficiary, account or bank drift between an approved instruction and an executed packet, with an explicit re-approval gate. Offline.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Approved and executed beneficiary packets.",
+      "additionalProperties": true,
+      "properties": {
+        "approved": {
+          "type": "object"
+        },
+        "executed": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "approved",
+        "executed"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Change verdict with re-approval requirement.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_path_payment",
+    "description": "Verify caller-supplied Stellar path-payment evidence for status, assets, amounts, destination and path digest. No Horizon call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Path-payment evidence and optional expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Path-payment evidence verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_evm_permit_evidence",
+    "description": "Verify caller-supplied EVM permit evidence for token, spender, value, deadline, nonce and signature marker. No RPC or signature recovery.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Permit evidence, policy, pinned time.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Permit evidence verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_coredao_delegation_evidence",
+    "description": "Verify caller-supplied Core DAO delegation evidence for chain 1116, validator allowlist, amount and unbonding policy. No RPC call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Delegation evidence and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Delegation evidence verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_pi_attestation_chain",
+    "description": "Verify the digest linkage and root of a caller-supplied Pi payment attestation chain. No Pi API or mainnet settlement check.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Attestation links and optional expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "chain"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Attestation chain verdict and root digest.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_erc4337_userop_evidence",
+    "description": "Verify a caller-supplied ERC-4337 UserOperation packet for sender, nonce, calldata digest, signature marker and gas policy. No bundler call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "UserOperation packet and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "userOp": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "userOp"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "UserOperation evidence verdict and digest.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_token_approval_revocation",
+    "description": "Verify caller-supplied token approval revocation evidence shows a positive previous allowance and a zero current allowance. No broadcast.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Allowance revocation evidence packet.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Revocation verdict with digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_create_machine_budget_lease",
+    "description": "Create a deterministic, digest-bound budget lease for a machine or robot with scope, time window and amount ceiling. No control of any device.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Lease terms and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "lease": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "lease"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Lease record, digest and checks. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_machine_budget_consumption",
+    "description": "Verify machine spend events against a budget lease for amount, window, scope and reference, with named breaks. Offline arithmetic only.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Lease and consumption events.",
+      "additionalProperties": true,
+      "properties": {
+        "lease": {
+          "type": "object"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "lease",
+        "events"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Spend total, remaining budget and breaks.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_robot_handoff_chain",
+    "description": "Verify a robot task handoff chain for a single task id, continuity, time order and digest linkage. No robot telemetry source is contacted.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Handoff links and optional expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "chain"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Handoff chain verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_agent_authority_intersection",
+    "description": "Intersect principal, agent and requested authority scopes and name any overreach. Deterministic set arithmetic; no policy service call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Principal, agent and requested scopes.",
+      "additionalProperties": true,
+      "properties": {
+        "principalScope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "agentScope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requested": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "principalScope",
+        "agentScope"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Authority intersection and overreach lists.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_create_inference_receipt",
+    "description": "Create a deterministic receipt binding caller-supplied model, prompt, output and policy digests with cost and latency. It does not attest correctness.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Inference evidence to bind.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Inference receipt and digest with boundary.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_export_evidence_pack",
+    "description": "Export a redacted, digest-rooted evidence pack from caller-supplied items for human review. Nothing is submitted to any external party.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Evidence items and optional export policy.",
+      "additionalProperties": true,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "policy": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Evidence pack, merkle-style root and digest.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_compile_stellar_session_policy",
+    "description": "Compile a Stellar agent session-key policy (scopes, assets, per-action and daily caps, validity window) into a canonical digest-bound policy. Offline; no RPC.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Session policy to canonicalize.",
+      "additionalProperties": true,
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "policy"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Canonical session policy, digest and checks.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_evaluate_stellar_session_key",
+    "description": "Evaluate one proposed Stellar action against a session policy at a pinned time and cumulative spend, failing closed with named reasons and one counterfactual. No RPC, no signing.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Session policy, proposed action, pinned time and spend.",
+      "additionalProperties": true,
+      "properties": {
+        "policy": {
+          "type": "object"
+        },
+        "action": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "spentTodayMinor": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "policy",
+        "action",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "ALLOW/DENY decision, blocking reasons and counterfactual.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_session_key_scope",
+    "description": "Intersect principal, session-key and requested Stellar scopes and name any overreach before an agent action is authorized. Deterministic set arithmetic.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Principal, session and requested scopes.",
+      "additionalProperties": true,
+      "properties": {
+        "principalScope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sessionScope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requested": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "principalScope",
+        "sessionScope"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Scope intersection and overreach lists. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_smart_account_signers",
+    "description": "Verify a caller-supplied Stellar smart-account signer set (weights, thresholds, signer kinds, master weight) against an owner policy. No account state is read.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Account signer configuration and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "account": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "account"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Signer-set verdict, thresholds and digest.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_multisig_thresholds",
+    "description": "Check whether the supplied signer weights can reach the declared low/medium/high Stellar multisig threshold. Offline arithmetic; no network.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Present signers, weights and thresholds.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Threshold verdict with present and required weights.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_time_bounds",
+    "description": "Verify Stellar envelope time bounds and optional ledger bounds against a pinned clock and ledger, including a maximum duration policy. Offline.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Time/ledger bounds and pinned values.",
+      "additionalProperties": true,
+      "properties": {
+        "timeBounds": {
+          "type": "object"
+        },
+        "ledgerBounds": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "currentLedger": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "maxDurationSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "timeBounds",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Time-bounds and ledger-window verdict. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_memo_binding",
+    "description": "Bind a Stellar envelope memo (text/id/hash/return) to the approved invoice or receipt value, detecting type confusion and prefix drift. No chain call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Memo and the approved binding.",
+      "additionalProperties": true,
+      "properties": {
+        "memo": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "memo",
+        "expected"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Memo binding verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_asset_allowlist",
+    "description": "Check a Stellar asset (code + issuer) against an allowlist and flag confusable/homoglyph codes that imitate an allowed asset. Offline.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Asset, allowlist and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "asset": {
+          "type": "object",
+          "description": "Asset reference: native XLM, or a code plus issuer.",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "issuer": {
+              "type": "string"
+            }
+          }
+        },
+        "allowlist": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Asset reference: native XLM, or a code plus issuer.",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "issuer": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "asset",
+        "allowlist"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Asset allowlist verdict and confusable matches.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_trustline_policy",
+    "description": "Verify caller-supplied Stellar trustlines can carry the planned spend (limit, authorization, missing lines) before an agent pays. No Horizon call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Trustlines, planned spend and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "trustlines": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "plannedSpend": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "trustlines",
+        "plannedSpend"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Trustline coverage verdict and named problems.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_soroban_auth_entry",
+    "description": "Verify a caller-supplied Soroban authorization entry (contract, function, args digest, root flag, signature expiration ledger) matches the approved invocation. No Soroban RPC.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Auth entry, approved invocation and pinned ledger.",
+      "additionalProperties": true,
+      "properties": {
+        "entry": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "currentLedger": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "entry",
+        "expected",
+        "currentLedger"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Soroban auth-entry verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_sac_allowance",
+    "description": "Verify Stellar Asset Contract allowance evidence (owner, spender, amount, expiration ledger) against policy. No contract call; no allowance is created.",
+    "inputSchema": {
+      "type": "object",
+      "description": "SAC allowance evidence and pinned ledger.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "currentLedger": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence",
+        "currentLedger"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "SAC allowance verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_assess_stellar_fee_bump",
+    "description": "Assess a Stellar fee-bump envelope for inner-transaction binding, sponsor allowlist and fee ceiling. Offline; nothing is signed or submitted.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Fee-bump evidence and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "feeBump": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "feeBump"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Fee-bump verdict, binding and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_claimable_balance",
+    "description": "Verify caller-supplied Stellar claimable-balance terms (claimants, predicate window, amount, asset, sponsor) against expectations at a pinned time. No Horizon call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Claimable balance and expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "balance": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "balance",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Claimability verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_sponsored_reserve",
+    "description": "Verify Stellar sponsored-reserve evidence (sponsor allowlist, sponsored account, entry count, reserve ceiling). No account is created or funded.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Sponsorship evidence and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "sponsorship": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "sponsorship"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Sponsored-reserve verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_sequence_guard",
+    "description": "Guard against Stellar replay: verify a submission sequence and transaction hash are unseen, strictly forward and within a policy gap. Offline.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Submission and previously seen sequences.",
+      "additionalProperties": true,
+      "properties": {
+        "submission": {
+          "type": "object"
+        },
+        "seen": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "submission"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Sequence-guard verdict with replay and gap state.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_operation_set",
+    "description": "Compare an approved Stellar operation set with the executed one and name count, order, type, destination, asset, amount and memo drift. No chain call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Approved and executed operation lists.",
+      "additionalProperties": true,
+      "properties": {
+        "approved": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "executed": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "approved",
+        "executed"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Exact operation-set drift report. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_dex_path",
+    "description": "Verify a caller-supplied Stellar DEX path payment against a quote and a slippage bound, naming hop count and effective basis points. No DEX call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Path payment, quote and optional policy.",
+      "additionalProperties": true,
+      "properties": {
+        "pathPayment": {
+          "type": "object"
+        },
+        "quote": {
+          "type": "object"
+        },
+        "policy": {
+          "type": "object"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "pathPayment"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Path-payment slippage verdict and digest.",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_sep10_challenge",
+    "description": "Verify SEP-10 challenge evidence (home domain, web-auth domain, server key, nonce, network passphrase, time bounds) at a pinned time. No anchor call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Challenge evidence and expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "challenge": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "challenge",
+        "nowSeconds"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "SEP-10 challenge verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_sep24_anchor_evidence",
+    "description": "Verify SEP-24/SEP-31 anchor transaction evidence (kind, status, amounts, fee, quote expiry, Stellar transaction id) against expectations. No anchor call.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Anchor transaction evidence and expectations.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "expected": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Anchor evidence verdict and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_issue_stellar_session_receipt",
+    "description": "Issue a digest-bound Stellar session receipt chaining policy digest, action digest, decision and cumulative spend for later owner review. Nothing is broadcast.",
+    "inputSchema": {
+      "type": "object",
+      "description": "Session receipt evidence.",
+      "additionalProperties": true,
+      "properties": {
+        "evidence": {
+          "type": "object"
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller context echoed back in response (never a cryptographic input).",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "evidence"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Session receipt record and digest. (deterministic, caller-supplied evidence).",
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "REFUSED"
+          ]
+        },
+        "refusal": {
+          "type": "object",
+          "description": "Present only when status is REFUSED."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "boundary": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "coreguard_preflight_stellar_agent_payment",
+    "description": "Pre-execution gate for an agent-proposed Stellar action. Checks policy, replay, authority scopes, time bounds and exact envelope-byte binding. Makes no Stellar RPC, Horizon, wallet or network call; fail closed with named refusals.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "proposal": {
+          "type": "object",
+          "description": "Caller-supplied proposal including XDR envelope bytes and projected operation fields."
+        },
+        "policy": {
+          "type": "object",
+          "description": "Caller-supplied allowlists, ceiling, scopes and replay policy."
+        },
+        "nowSeconds": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "Pinned unix-seconds string; never the wall clock."
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "proposal",
+        "policy"
+      ],
+      "description": "Preflight a Stellar agent payment against a named policy."
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Stellar authorization verdict, bound digest and named checks, with boundary.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_bind_stellar_authorization",
+    "description": "Bind an ALLOW decision to the exact XDR envelope bytes and the observed operation projection. Refuses on byte drift or named field drift; never signs, submits or contacts Stellar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "authorization": {
+          "type": "object",
+          "description": "ALLOW authorization from coreguard_preflight_stellar_agent_payment."
+        },
+        "envelopeXdr": {
+          "type": "string",
+          "description": "Exact base64 envelope bytes to bind."
+        },
+        "observed": {
+          "type": "object",
+          "description": "Caller-supplied projected operation fields observed before signing."
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "authorization",
+        "envelopeXdr",
+        "observed"
+      ],
+      "description": "Bind authorization to exact Stellar envelope bytes."
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Binding verdict with bound digest and named drift fields.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_verify_stellar_submission_evidence",
+    "description": "Verify caller-supplied Stellar submission evidence against a BOUND authorization: envelope bytes, tx hash shape, success, ledger and projected operation. No RPC lookup; VERIFIED means supplied bytes agreed, not settlement finality.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "type": "object",
+          "description": "BOUND binding from coreguard_bind_stellar_authorization."
+        },
+        "evidence": {
+          "type": "object",
+          "description": "Caller-supplied submission evidence packet."
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "binding",
+        "evidence"
+      ],
+      "description": "Verify a Stellar submission evidence packet against a binding."
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Submission verdict with named breaks and evidence digest.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_export_stellar_evidence_pack",
+    "description": "Export a redacted, digest-rooted evidence pack from caller-supplied Stellar gate artifacts for human review. Nothing is submitted to any external party.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Authorization, binding and verification artifacts to package."
+        },
+        "redactFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Additional nested field names to redact."
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "description": "Export a redacted Stellar gate evidence pack."
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Evidence pack, root digest and redaction boundary.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  {
+    "name": "coreguard_stellar_adversarial_vectors",
+    "description": "List the named deterministic adversarial cases covered by the Stellar agent gate: amount escalation, destination/asset/network substitution, replay, overreach, byte drift, failed result and missing evidence. Cases are metadata, not live exploits.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string",
+          "enum": [
+            "stellar-agent-gate"
+          ],
+          "description": "Vector family selector."
+        },
+        "callerContext": {
+          "type": "object",
+          "description": "Optional caller-supplied metadata echoed back; never used as a cryptographic input."
+        }
+      },
+      "required": [
+        "family"
+      ],
+      "description": "List named Stellar gate adversarial vectors."
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "Vector list with mutations and expected refusal statuses.",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "spec": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+]

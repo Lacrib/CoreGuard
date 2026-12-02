@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MCP_PATH = resolve(here, "../../packages/agent-commerce/mcp.mjs");
+import { WAVE5_TOOLS } from "../../packages/agent-commerce/wave5.mjs";
+import { WAVE6_TOOLS } from "../../packages/agent-commerce/wave6.mjs";
+import { STELLAR_GATE_TOOLS } from "../../packages/agent-commerce/stellar-gate.mjs";
 
 const MERCHANT = "0x0000000000000000000000000000000000000042";
 const AGENT = "0x000000000000000000000000000000000000000d";

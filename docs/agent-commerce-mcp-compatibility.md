@@ -23,6 +23,7 @@
 | Runtime smoke check (real stdio child, success + drift + malformed) | **CI-SMOKE** | `node scripts/agent-commerce-mcp-smoke.mjs` |
 | Runnable example | **CI-SMOKE** | `node examples/agent-commerce-mcp/run.mjs` |
 | Control-plane HTTP arc (real server, ephemeral port) | **CI-SMOKE** | `node --test test/integrations/agent-commerce-control-plane-http.test.mjs` |
+| External MCP client run (official SDK 1.32.2, stdio, published 0.5.1) | **RUN-BY-HAND** | `docs/evidence/mcp-client-run-0.5.1.json` |
 
 ## Client matrix
 
